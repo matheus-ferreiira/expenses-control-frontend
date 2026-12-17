@@ -30,7 +30,7 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Card de resumo com caixa interna e barra | `src/features/finance/components/CreditCardCard.vue` (modo `compact`) |
 | Lista compacta com barra e "Ver todas" | `src/features/finance/components/CategoryBreakdownList.vue` (`boxed compact selectable`) |
 | Lista agrupada por dia, blocos recolhíveis | `src/features/finance/components/TransactionList.vue` + `TransactionCard.vue` |
-| Navegação de mês (toda tela com mês usa este, nunca setas feitas à mão) | `src/features/finance/components/MonthNavigator.vue` |
+| Navegação de mês (toda tela com mês usa este, nunca setas feitas à mão; `label` e `unit="week"` para semana) | `src/features/finance/components/MonthNavigator.vue` |
 | Sub-navegação do módulo (mobile) | `src/features/finance/components/FinanceSubNav.vue` |
 | Cabeçalho de página | `src/components/shared/PageHeader.vue` (`compact-mobile`) |
 | Cabeçalho de card de lista (título, contador, "Ver") | `src/features/dashboard/components/DashboardCardHeader.vue` |
@@ -316,6 +316,10 @@ Detalhes, filtros, confirmação e drill-down abrem como bottom sheet (não como
 
 No estilo escuro (fundo `bg-background`), subir um nível é `bg-card`: caixas internas, campos (`bg-card h-10`) e o fundo de toggle segmentado. Opções exclusivas em qualquer sheet (tipo de transação, tipo de conta, conta que pagou…) seguem a seleção da Visão Geral: ativa `bg-primary/15 text-primary font-semibold`, inativa `bg-muted text-muted-foreground` (ou sem fundo dentro de um toggle), com `aria-pressed`. Rótulos de campo em caixa alta 11px. Saldos de conta numa lista de escolha ficam na cor normal do texto (vermelho só se negativo).
 
+**"Só este" ou "todos"** (item que se repete): sheet cinza com uma linha `bg-muted` por opção (ícone, título, frase que
+diz o efeito com a data, `ChevronRight`) e "Cancelar" em texto. Tocar na opção já aplica; não há segundo botão de
+confirmar. Ao excluir, os ícones ficam em `destructive`. Ver `EventScopeSheet.vue`.
+
 Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-muted text-foreground`, ação `bg-primary text-primary-foreground` — **sempre verde, qualquer que seja o tipo** (nunca vermelho para despesa: o vermelho é de excluir). Desabilitado com `opacity-40` até o formulário estar válido.
 
 ### Ícone de página e de módulo
@@ -361,7 +365,13 @@ Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-
 
 Fora de Finanças: **Hoje** (`DashboardPage.vue`) no padrão desde 2026-10-29, refeita em 2026-12-17. Ordem no celular:
 Agora (o que acontece ou vem em seguida, atrasadas, "A lançar") → Assistente → Agenda de hoje → Atrasadas → Sem horário →
-Hábitos (se ligado) → A pagar (7 dias) → Finanças. No desktop, o dia fica à direita. Os outros módulos (Tarefas, Hábitos, Agenda, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
+Hábitos (se ligado) → A pagar (7 dias) → Finanças. No desktop, o dia fica à direita.
+
+**Agenda** (`CalendarPage.vue`) no padrão desde 2026-12-17. Evento é sempre caixa `bg-muted` com a cor só na borda
+esquerda (`border-l-2`) ou na bolinha, nunca fundo colorido. No celular, o mês mostra bolinhas e os eventos do dia
+escolhido ficam num card abaixo; no desktop, Semana e Mês ocupam a altura da tela.
+
+Os outros módulos (Tarefas, Hábitos, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 
 Atualize esta tabela no commit que trouxer uma tela para o padrão.
 

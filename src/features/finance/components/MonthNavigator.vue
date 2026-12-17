@@ -8,6 +8,10 @@ import { monthLabel } from '../utils/financeHelpers'
 const props = defineProps<{
   month: string
   isCurrentMonth: boolean
+  /** Shown instead of the month name (the Agenda's week: "13 – 19 de dez. de 2026") */
+  label?: string
+  /** What the arrows move by */
+  unit?: 'month' | 'week'
 }>()
 
 const emit = defineEmits<{
@@ -49,7 +53,7 @@ function isPickerSelectedMonth(monthIdx: number): boolean {
 
 <template>
   <div class="flex items-center gap-1">
-    <Button variant="ghost" size="icon" class="min-h-[44px] min-w-[44px]" aria-label="Mês anterior" @click="emit('prev')">
+    <Button variant="ghost" size="icon" class="min-h-[44px] min-w-[44px]" :aria-label="unit === 'week' ? 'Semana anterior' : 'Mês anterior'" @click="emit('prev')">
       <ChevronLeft :size="14" />
     </Button>
 
@@ -61,7 +65,7 @@ function isPickerSelectedMonth(monthIdx: number): boolean {
           class="flex items-center gap-1 min-w-28 justify-center hover:text-primary transition-colors group"
         >
           <span class="text-[13px] font-medium text-foreground group-hover:text-primary transition-colors whitespace-nowrap">
-            {{ monthLabel(month) }}
+            {{ label ?? monthLabel(month) }}
           </span>
           <ChevronDown
             :size="12"
@@ -122,7 +126,7 @@ function isPickerSelectedMonth(monthIdx: number): boolean {
       </PopoverContent>
     </Popover>
 
-    <Button variant="ghost" size="icon" class="min-h-[44px] min-w-[44px]" aria-label="Próximo mês" @click="emit('next')">
+    <Button variant="ghost" size="icon" class="min-h-[44px] min-w-[44px]" :aria-label="unit === 'week' ? 'Próxima semana' : 'Próximo mês'" @click="emit('next')">
       <ChevronRight :size="14" />
     </Button>
 

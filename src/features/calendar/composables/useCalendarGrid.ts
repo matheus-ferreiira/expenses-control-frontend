@@ -8,7 +8,6 @@ import {
   isSameMonth,
   isWeekend,
   toDateKey,
-  zonedDateKey,
   eventCoversDay,
 } from '../utils/calendarHelpers'
 
@@ -16,11 +15,12 @@ export function useCalendarGrid(
   year: Ref<number>,
   month: Ref<number>,
   events: Ref<CalendarEvent[]>,
-  timeZone: Ref<string>,
+  /** YYYY-MM-DD in the user's timezone */
+  today: Ref<string>,
 ) {
-  const weeks = computed<CalendarWeek[]>(() => {
-    return buildMonthGrid(year.value, month.value, events.value, zonedDateKey(new Date(), timeZone.value))
-  })
+  const weeks = computed<CalendarWeek[]>(() =>
+    buildMonthGrid(year.value, month.value, events.value, today.value),
+  )
 
   /** First and last day shown by the grid (YYYY-MM-DD), including the neighbouring months. */
   const range = computed(() => {
@@ -50,6 +50,7 @@ function buildMonthGrid(year: number, month: number, events: CalendarEvent[], to
       const key = toDateKey(date)
       week.push({
         date,
+        key,
         isCurrentMonth: isSameMonth(date, monthStart),
         isToday: key === todayKey,
         isWeekend: isWeekend(date),

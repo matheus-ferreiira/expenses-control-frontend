@@ -1,7 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { calendarApi } from '@/services/api/calendar'
-import { toDateKey } from '@/features/calendar/utils/calendarHelpers'
 import type {
   CalendarEvent,
   CalendarEventRecord,
@@ -37,11 +36,21 @@ export const useCalendarStore = defineStore('calendar', () => {
     recent.push(key)
   }
 
-  /** Loads the occurrences of the user-local days [start, end] (YYYY-MM-DD), once per window. */
-  async function fetchRange(start: string, end: string) {
-    const key = `${start}_${end}`
+  const keyOf = (start: string, end: string) => `${start}_${end}`
+
+  /** Already loaded? (false while loading the first time, or after a failure) */
+  function hasRange(start: string, end: string): boolean {
+    return keyOf(start, end) in windows.value
+  }
+
+  /**
+   * Loads the occurrences of the user-local days [start, end] (YYYY-MM-DD), once per window.
+   * `revalidate` fetches again even when cached, keeping what is on screen meanwhile.
+   */
+  async function fetchRange(start: string, end: string, options: { revalidate?: boolean } = {}) {
+    const key = keyOf(start, end)
     touch(key)
-    if (windows.value[key]) return
+    if (windows.value[key] && !options.revalidate) return
     pendingLoads.value++
     error.value = null
     try {
@@ -54,24 +63,25 @@ export const useCalendarStore = defineStore('calendar', () => {
     }
   }
 
-  async function fetchForMonth(year: number, month: number) {
-    await fetchRange(toDateKey(new Date(year, month, 1)), toDateKey(new Date(year, month + 1, 0)))
-  }
-
-  /** After a change: refetch the windows in use (without blanking the screen), drop the rest. */
+  /**
+   * After a change: refetch the windows in use (without blanking the screen), drop the rest.
+   * A window that fails to reload keeps what it had.
+   */
   async function refresh() {
     const keys = recent.slice(-KEEP_AFTER_CHANGE)
     recent.splice(0, recent.length, ...keys)
     const results = await Promise.allSettled(
       keys.map(async (key) => {
         const [start = '', end = ''] = key.split('_')
-        return [key, await calendarApi.list({ start_date: start, end_date: end })] as const
+        return calendarApi.list({ start_date: start, end_date: end })
       }),
     )
     const next: Record<string, CalendarEvent[]> = {}
-    for (const r of results) {
-      if (r.status === 'fulfilled') next[r.value[0]] = r.value[1]
-    }
+    results.forEach((result, i) => {
+      const key = keys[i]!
+      const list = result.status === 'fulfilled' ? result.value : windows.value[key]
+      if (list) next[key] = list
+    })
     windows.value = next
     if (upcoming.value.length) void fetchUpcoming()
   }
@@ -139,8 +149,8 @@ export const useCalendarStore = defineStore('calendar', () => {
     upcoming,
     loading,
     error,
+    hasRange,
     fetchRange,
-    fetchForMonth,
     fetchUpcoming,
     refresh,
     createEvent,

@@ -4,6 +4,8 @@ import { useUiStore } from '@/stores/ui'
 import { useTaskStore } from '@/stores/tasks'
 import { useHabitStore } from '@/stores/habits'
 import { useCalendarStore } from '@/stores/calendar'
+import { useUserTimeZone } from '@/features/calendar/composables/useUserTimeZone'
+import { addMinutesToInput, zonedInputToIso } from '@/features/calendar/utils/calendarHelpers'
 import { useShoppingSessionStore } from '@/stores/shoppingSessions'
 import { useShoppingItemStore } from '@/stores/shoppingItems'
 import { useFrequentItems } from '@/features/purchases/composables/useFrequentItems'
@@ -30,6 +32,7 @@ const { takeRequestedAction } = useQuickAdd()
 const taskStore = useTaskStore()
 const habitStore = useHabitStore()
 const calendarStore = useCalendarStore()
+const timeZone = useUserTimeZone()
 const shoppingStore = useShoppingSessionStore()
 const shoppingItemStore = useShoppingItemStore()
 const toast = useToast()
@@ -224,11 +227,14 @@ function finishShoppingAdd() {
 const eventForm = reactive({
   title: '',
   start_date: new Date().toLocaleDateString('en-CA'),
+  /** HH:mm; empty = all day */
+  time: '',
 })
 
 function resetEventForm() {
   eventForm.title = ''
   eventForm.start_date = new Date().toLocaleDateString('en-CA')
+  eventForm.time = ''
 }
 
 async function submitEvent() {
@@ -238,13 +244,14 @@ async function submitEvent() {
   }
   submitting.value = true
   try {
-    const startISO = new Date(eventForm.start_date + 'T09:00:00').toISOString()
-    const endISO = new Date(eventForm.start_date + 'T10:00:00').toISOString()
+    const { start_date: day, time } = eventForm
+    const start = `${day}T${time}`
     await calendarStore.createEvent({
       title: eventForm.title.trim(),
-      start_date: startISO,
-      end_date: endISO,
-      is_all_day: true,
+      // With a time it lasts one hour; without it, a plain date for the whole day
+      start_date: time ? zonedInputToIso(start, timeZone.value) : day,
+      end_date: time ? zonedInputToIso(addMinutesToInput(start, 60), timeZone.value) : day,
+      is_all_day: !time,
     })
     toast.success('Evento criado')
     close()
@@ -473,7 +480,13 @@ const visibleActions = computed(() =>
             </div>
             <div>
               <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">Data</p>
-              <DatePicker v-model="eventForm.start_date" />
+              <DatePicker :model-value="eventForm.start_date" @update:model-value="$event && (eventForm.start_date = $event)" />
+            </div>
+            <div>
+              <label for="quick-event-time" class="block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1">Hora (opcional)</label>
+              <input id="quick-event-time" v-model="eventForm.time" type="time"
+                class="w-full h-10 px-3 rounded-lg bg-card outline-none text-[14px] tabular-nums [color-scheme:dark] focus-visible:ring-2 focus-visible:ring-primary" />
+              <p class="mt-1 text-[11px] text-muted-foreground">Sem hora, vale para o dia todo. Repetição e outros detalhes ficam na Agenda.</p>
             </div>
           </div>
           <div class="sticky bottom-0 bg-background border-t border-border px-4 py-3">

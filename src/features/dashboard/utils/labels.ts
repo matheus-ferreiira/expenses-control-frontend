@@ -24,21 +24,3 @@ export function longDateTitle(date: string): string {
   const text = formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
-
-// Same hues as the agenda's color picker (CalendarEventModal); events may also carry a hex color
-const EVENT_COLORS: Record<string, string> = {
-  blue: 'hsl(217 91% 60%)',
-  green: 'hsl(142 71% 45%)',
-  yellow: 'hsl(38 92% 50%)',
-  red: 'hsl(0 63% 51%)',
-  pink: 'hsl(330 81% 60%)',
-  orange: 'hsl(24 95% 53%)',
-  slate: 'hsl(215 16% 47%)',
-  violet: 'hsl(262 83% 58%)',
-}
-
-export function eventColor(color: string | null): string {
-  if (!color) return 'hsl(var(--muted-foreground))'
-  if (color.startsWith('#') || color.startsWith('hsl') || color.startsWith('rgb')) return color
-  return EVENT_COLORS[color] ?? 'hsl(var(--muted-foreground))'
-}

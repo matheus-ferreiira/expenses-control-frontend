@@ -1,3 +1,5 @@
+import type { CalendarEvent, EventColor } from '@/types/calendar'
+
 export function startOfMonth(year: number, month: number): Date {
   return new Date(year, month, 1, 0, 0, 0, 0)
 }
@@ -23,20 +25,8 @@ export function endOfWeek(date: Date, weekStartsOn = 0): Date {
   return end
 }
 
-export function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
-}
-
 export function isSameMonth(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
-}
-
-export function isToday(date: Date): boolean {
-  return isSameDay(date, new Date())
 }
 
 export function isWeekend(date: Date): boolean {
@@ -44,10 +34,12 @@ export function isWeekend(date: Date): boolean {
   return day === 0 || day === 6
 }
 
+/** Same day n months away; the last day of the month when it is shorter (Jan 31 + 1 = Feb 28). */
 export function addMonths(date: Date, months: number): Date {
-  const d = new Date(date)
-  d.setMonth(d.getMonth() + months)
-  return d
+  const first = new Date(date.getFullYear(), date.getMonth() + months, 1)
+  const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  first.setDate(Math.min(date.getDate(), lastDay))
+  return first
 }
 
 export function addDays(date: Date, days: number): Date {
@@ -72,25 +64,16 @@ export function formatWeekRange(start: Date, end: Date, locale = 'pt-BR'): strin
   return `${startFmt} – ${endFmt}`
 }
 
-export function formatMonthYear(date: Date, locale = 'pt-BR'): string {
-  const s = date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-export function formatDayNumber(date: Date): number {
-  return date.getDate()
-}
-
-/** Returns ISO date string YYYY-MM-DD for use as cache key */
+/** YYYY-MM-DD of a calendar date (a Date that only carries year/month/day) */
 export function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-/** Returns cache key for a month: 'YYYY-MM' */
-export function toMonthKey(year: number, month: number): string {
-  return `${year}-${String(month + 1).padStart(2, '0')}`
+/** YYYY-MM-DD → calendar date */
+export function dateFromKey(dateKey: string): Date {
+  const [y = 1970, m = 1, d = 1] = dateKey.split('-').map(Number)
+  return new Date(y, m - 1, d)
 }
-
 
 // ── User timezone ────────────────────────────────────────────────────────────
 // The agenda shows days and hours in the timezone of the user's profile (the same one the backend
@@ -193,14 +176,56 @@ export function daysBetweenKeys(from: string, to: string): number {
   return Math.round((toTs(to) - toTs(from)) / 86_400_000)
 }
 
+/** "YYYY-MM-DDTHH:mm" plus n minutes (wall clock, no timezone involved). */
+export function addMinutesToInput(local: string, minutes: number): string {
+  const [date = '', time = '00:00'] = local.split('T')
+  const [hh = 0, mm = 0] = time.split(':').map(Number)
+  const total = hh * 60 + mm + minutes
+  const day = Math.floor(total / 1440)
+  const rest = total - day * 1440
+  return `${addDaysToKey(date, day)}T${pad2(Math.floor(rest / 60))}:${pad2(rest % 60)}`
+}
+
+/** Minutes from one "YYYY-MM-DDTHH:mm" to another. */
+export function minutesBetweenInputs(from: string, to: string): number {
+  const minutes = (local: string) => {
+    const [hh = 0, mm = 0] = (local.split('T')[1] ?? '00:00').split(':').map(Number)
+    return hh * 60 + mm
+  }
+  return daysBetweenKeys(from.slice(0, 10), to.slice(0, 10)) * 1440 + minutes(to) - minutes(from)
+}
+
 /** Does the occurrence cover this local day? Uses the backend's user-local `start_day`/`end_day`. */
 export function eventCoversDay(event: { start_day: string; end_day: string }, dateKey: string): boolean {
-  return event.start_day <= dateKey && dateKey <= event.end_day
+  return eventTouchesRange(event, dateKey, dateKey)
+}
+
+/** Does the occurrence cover any day of [startKey, endKey]? */
+export function eventTouchesRange(
+  event: { start_day: string; end_day: string },
+  startKey: string,
+  endKey: string,
+): boolean {
+  return event.start_day <= endKey && event.end_day >= startKey
+}
+
+/** The occurrence's dates n days later (or earlier), at the same local time and with the same duration. */
+export function shiftEventDates(
+  event: Pick<CalendarEvent, 'is_all_day' | 'start_day' | 'end_day' | 'start_date' | 'end_date'>,
+  days: number,
+  timeZone: string,
+): { start_date: string; end_date: string } {
+  if (event.is_all_day) {
+    return { start_date: addDaysToKey(event.start_day, days), end_date: addDaysToKey(event.end_day, days) }
+  }
+  const start = zonedInputToIso(addMinutesToInput(toZonedInput(event.start_date, timeZone), days * 1440), timeZone)
+  const duration = new Date(event.end_date).getTime() - new Date(event.start_date).getTime()
+  return { start_date: start, end_date: new Date(new Date(start).getTime() + duration).toISOString() }
 }
 
 // ── Event colors ─────────────────────────────────────────────────────────────
 
-export const EVENT_COLORS: { id: string; label: string; value: string }[] = [
+export const EVENT_COLORS: { id: EventColor; label: string; value: string }[] = [
   { id: 'blue', label: 'Azul', value: 'hsl(217 91% 60%)' },
   { id: 'green', label: 'Verde', value: 'hsl(142 71% 45%)' },
   { id: 'violet', label: 'Roxo', value: 'hsl(262 83% 66%)' },
@@ -211,7 +236,8 @@ export const EVENT_COLORS: { id: string; label: string; value: string }[] = [
   { id: 'slate', label: 'Cinza', value: 'hsl(215 16% 57%)' },
 ]
 
-/** Solid color of an event (dot / side bar). */
+/** Solid color of an event (dot / side bar). Events created outside the picker may carry a hex color. */
 export function eventColor(color: string | null | undefined): string {
+  if (color && /^(#|hsl|rgb)/.test(color)) return color
   return EVENT_COLORS.find((c) => c.id === color)?.value ?? EVENT_COLORS[0]!.value
 }

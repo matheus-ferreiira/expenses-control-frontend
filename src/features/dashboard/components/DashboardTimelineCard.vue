@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import { CalendarClock, CalendarDays } from 'lucide-vue-next'
 import { Skeleton } from '@ui/skeleton'
 import DashboardCardHeader from './DashboardCardHeader.vue'
 import DashboardTick from './DashboardTick.vue'
 import { ROUTES } from '@/constants/routes'
-import { eventColor } from '../utils/labels'
+import { eventColor } from '@/features/calendar/utils/calendarHelpers'
 import type { DashboardAgenda, DashboardAgendaItem } from '@/types/dashboard'
 
 /** "Agenda de hoje": the day's events and tasks with a time, in order. Ticking a task completes it. */
@@ -25,6 +26,11 @@ function isNext(item: DashboardAgendaItem): boolean {
 const emit = defineEmits<{
   toggle: [item: DashboardAgendaItem]
 }>()
+
+/** An event opens in the Agenda, where it is edited */
+function opensEvent(item: DashboardAgendaItem): boolean {
+  return item.type === 'event' && !!props.calendarLink
+}
 
 function timeText(item: DashboardAgendaItem): string {
   if (item.all_day) return 'Dia todo'
@@ -84,7 +90,12 @@ function detail(item: DashboardAgendaItem): string {
           <span class="size-2 rounded-full" :style="{ backgroundColor: eventColor(item.color) }" />
         </span>
 
-        <div class="min-w-0 flex-1">
+        <component
+          :is="opensEvent(item) ? RouterLink : 'div'"
+          :to="opensEvent(item) ? { name: ROUTES.CALENDAR, query: { event: item.id } } : undefined"
+          class="min-w-0 flex-1"
+          :class="opensEvent(item) && 'hover:opacity-80 transition-opacity'"
+        >
           <p
             class="text-[14px] font-medium truncate"
             :class="item.is_done ? 'line-through text-muted-foreground' : 'text-foreground'"
@@ -92,7 +103,7 @@ function detail(item: DashboardAgendaItem): string {
             {{ item.title }}
           </p>
           <p v-if="detail(item)" class="text-[12px] text-muted-foreground truncate">{{ detail(item) }}</p>
-        </div>
+        </component>
 
         <span
           v-if="isNext(item)"

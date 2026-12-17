@@ -7,12 +7,14 @@ const MAX_VISIBLE = 3
 
 const props = defineProps<{
   day: CalendarDay
+  timeZone: string
 }>()
 
 const emit = defineEmits<{
   clickDay: [day: CalendarDay]
+  clickMore: [day: CalendarDay]
   clickEvent: [event: CalendarEvent]
-  dropEvent: [eventId: string, day: CalendarDay]
+  dropEvent: [eventId: string, fromDay: string, day: CalendarDay]
 }>()
 
 const isDragOver = ref(false)
@@ -24,64 +26,61 @@ function onDragOver(e: DragEvent) {
 }
 
 function onDragLeave(e: DragEvent) {
-  // Only clear if leaving the cell entirely (not a child element)
-  if (!(e.currentTarget as HTMLElement)?.contains(e.relatedTarget as Node)) {
-    isDragOver.value = false
-  }
+  // Only clear when leaving the cell entirely (not entering a child)
+  if (!(e.currentTarget as HTMLElement)?.contains(e.relatedTarget as Node)) isDragOver.value = false
 }
 
 function onDrop(e: DragEvent) {
   e.preventDefault()
   isDragOver.value = false
-  const eventId = e.dataTransfer?.getData('text/plain')
-  if (eventId) emit('dropEvent', eventId, props.day)
+  try {
+    const { id, day } = JSON.parse(e.dataTransfer?.getData('text/plain') ?? '') as { id?: string; day?: string }
+    if (id && day) emit('dropEvent', id, day, props.day)
+  } catch {
+    // something else was dropped here (a link, text from another app)
+  }
 }
 </script>
 
 <template>
   <div
-    class="min-h-[90px] p-1.5 border-r border-b transition-base cursor-pointer select-none group"
-    :style="[
-      'border-color: hsl(var(--border) / 0.35)',
-      !day.isCurrentMonth ? 'opacity: 0.3' : '',
-      isDragOver ? 'background: hsl(var(--primary) / 0.06); border-color: hsl(var(--primary) / 0.4)' : '',
-    ]"
+    class="min-h-[92px] min-w-0 p-1.5 border-r border-b border-border cursor-pointer select-none transition-colors hover:bg-muted/50"
+    :class="isDragOver && 'bg-primary/15'"
     @click="emit('clickDay', day)"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
-    <!-- Day number -->
     <div class="flex justify-end mb-1">
       <span
-        class="inline-flex items-center justify-center w-6 h-6 rounded-full text-[12px] font-medium transition-base"
-        :style="day.isToday
-          ? 'background: hsl(var(--primary)); color: hsl(var(--primary-foreground))'
-          : day.isWeekend && day.isCurrentMonth
-            ? 'color: hsl(var(--muted-foreground) / 0.55)'
-            : 'color: hsl(var(--foreground) / 0.7)'"
+        class="inline-flex items-center justify-center size-6 rounded-full text-[12px] font-medium tabular-nums"
+        :class="day.isToday
+          ? 'bg-primary text-primary-foreground'
+          : day.isCurrentMonth
+            ? 'text-foreground'
+            : 'text-muted-foreground'"
       >
         {{ day.date.getDate() }}
       </span>
     </div>
 
-    <!-- Event chips -->
     <div class="space-y-[2px]">
       <CalendarEventChip
         v-for="event in day.events.slice(0, MAX_VISIBLE)"
         :key="event.id"
         :event="event"
-        @click="emit('clickEvent', event)"
-        @drag-start="() => {}"
+        :day="day.key"
+        :time-zone="timeZone"
+        @open="emit('clickEvent', event)"
       />
-      <div
+      <button
         v-if="day.events.length > MAX_VISIBLE"
-        class="text-[10px] px-1 font-medium transition-base"
-        style="color: hsl(var(--muted-foreground) / 0.5)"
-        @click.stop="emit('clickDay', day)"
+        type="button"
+        class="px-1 text-[10.5px] font-medium text-primary hover:underline"
+        @click.stop="emit('clickMore', day)"
       >
-        +{{ day.events.length - MAX_VISIBLE }} mais
-      </div>
+        Mais {{ day.events.length - MAX_VISIBLE }}
+      </button>
     </div>
   </div>
 </template>

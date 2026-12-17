@@ -1,201 +1,280 @@
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { useToast } from '@/composables/useToast'
-import type { CalendarEvent, EventColor } from '@/types/calendar'
+import type { CalendarEditScope, CalendarEvent, EventColor, UpdateCalendarEventPayload } from '@/types/calendar'
+import {
+  addMinutesToInput,
+  minutesBetweenInputs,
+  toZonedInput,
+  weekdayOfKey,
+  zonedInputToIso,
+} from '../utils/calendarHelpers'
+import {
+  emptyRecurrence,
+  recurrenceFromRule,
+  recurrenceToRule,
+  sameRecurrence,
+  shiftWeekdays,
+  type RecurrenceDraft,
+} from '../utils/recurrence'
+import { useUserTimeZone } from './useUserTimeZone'
 
-export type EventFormMode = 'create' | 'edit'
-export type RecurrenceFreq = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+const DEFAULT_TIME = '09:00'
 
-const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
-
-function buildRrule(freq: RecurrenceFreq, startLocal: string): string | null {
-  if (freq === 'none') return null
-  if (freq === 'daily') return 'FREQ=DAILY'
-  if (freq === 'weekly') {
-    const d = new Date(startLocal)
-    const byday = WEEKDAY_CODES[d.getDay()]
-    return `FREQ=WEEKLY;BYDAY=${byday}`
-  }
-  if (freq === 'monthly') return 'FREQ=MONTHLY'
-  if (freq === 'yearly') return 'FREQ=YEARLY'
-  return null
+export interface NewEventAt {
+  /** YYYY-MM-DD; today when absent */
+  date?: string
+  /** HH:mm; the next full hour for today, 09:00 for another day */
+  time?: string
 }
 
-function rruleToFreq(rule: string | null): RecurrenceFreq {
-  if (!rule) return 'none'
-  if (rule.startsWith('FREQ=DAILY')) return 'daily'
-  if (rule.startsWith('FREQ=WEEKLY')) return 'weekly'
-  if (rule.startsWith('FREQ=MONTHLY')) return 'monthly'
-  if (rule.startsWith('FREQ=YEARLY')) return 'yearly'
-  return 'none'
+const dateOf = (local: string) => local.slice(0, 10)
+const timeOf = (local: string) => local.slice(11, 16)
+
+/** What the backend says about the repetition (its messages are written for the user), or the fallback. */
+function failureMessage(e: unknown, fallback: string): string {
+  const errors = (e as { response?: { data?: { errors?: Record<string, string[]> } } })?.response?.data?.errors
+  return errors?.recurrence_rule?.[0] ?? errors?.occurrence_date?.[0] ?? errors?.scope?.[0] ?? fallback
 }
 
-function toLocalDateTimeInput(isoStr: string): string {
-  const d = new Date(isoStr)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function toLocalDateInput(isoStr: string): string {
-  return toLocalDateTimeInput(isoStr).slice(0, 10)
-}
-
-function localInputToISO(localStr: string): string {
-  return new Date(localStr).toISOString()
-}
-
-function defaultStart(date?: Date): string {
-  const d = date ?? new Date()
-  d.setMinutes(0, 0, 0)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`
-}
-
-function defaultEnd(startLocal: string): string {
-  const d = new Date(startLocal)
-  d.setHours(d.getHours() + 1)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`
-}
-
+/**
+ * State of the event form. Dates and hours are the user's (profile timezone), as "YYYY-MM-DDTHH:mm".
+ * For a repeating event the occurrence the user opened is being edited: `save('occurrence')` changes
+ * only that day, `save('series')` changes every day of the series.
+ */
 export function useEventForm() {
   const store = useCalendarStore()
   const toast = useToast()
+  const timeZone = useUserTimeZone()
 
   const open = ref(false)
-  const mode = ref<EventFormMode>('create')
-  const editingId = ref<string | null>(null)
   const submitting = ref(false)
+  /** The occurrence being edited; null while creating */
+  const event = ref<CalendarEvent | null>(null)
 
-  // Form fields
   const title = ref('')
-  const startLocal = ref(defaultStart())
-  const endLocal = ref(defaultEnd(startLocal.value))
+  const start = ref(`2000-01-01T${DEFAULT_TIME}`)
+  const end = ref('2000-01-01T10:00')
   const isAllDay = ref(false)
   const color = ref<EventColor>('blue')
   const location = ref('')
   const description = ref('')
-  const recurrenceFreq = ref<'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('none')
+  const recurrence = ref<RecurrenceDraft>(emptyRecurrence())
 
-  const isValid = computed(() => title.value.trim().length > 0 && startLocal.value && endLocal.value)
+  // What the form opened with, to know what changed
+  let opened = ''
+  let openedStart = ''
+  let openedRecurrence = emptyRecurrence()
+  let daysTouched = false
 
-  function openCreate(date?: Date) {
-    mode.value = 'create'
-    editingId.value = null
+  const startDate = computed(() => dateOf(start.value))
+  const endDate = computed(() => dateOf(end.value))
+  const startTime = computed(() => timeOf(start.value))
+  const endTime = computed(() => timeOf(end.value))
+
+  const isRecurring = computed(() => event.value?.is_recurring ?? false)
+
+  /** The repetition itself was edited: that only makes sense for the whole series. */
+  const recurrenceChanged = computed(() => {
+    const before = {
+      ...openedRecurrence,
+      days: shiftWeekdays(openedRecurrence.days, dateOf(openedStart || start.value), startDate.value),
+    }
+    return !sameRecurrence(before, recurrence.value)
+  })
+
+  const problem = computed(() => {
+    const invalid = isAllDay.value ? endDate.value < startDate.value : minutesBetweenInputs(start.value, end.value) <= 0
+    if (invalid) return 'O fim precisa ser depois do início.'
+    const { freq, end: ends, until } = recurrence.value
+    if (freq !== 'none' && ends === 'until') {
+      if (!until) return 'Escolha até quando o evento se repete.'
+      // An existing series may end before the day on screen (that is how it is stopped)
+      if (!isRecurring.value && until < startDate.value) return 'A repetição precisa terminar depois do início.'
+    }
+    return null
+  })
+
+  const canSave = computed(() => title.value.trim().length > 0 && problem.value === null && !submitting.value)
+
+  function snapshot(): string {
+    return JSON.stringify([
+      title.value.trim(), start.value, end.value, isAllDay.value, color.value,
+      location.value.trim(), description.value.trim(), recurrence.value,
+    ])
+  }
+
+  function begin() {
+    opened = snapshot()
+    openedStart = start.value
+    openedRecurrence = { ...recurrence.value, days: [...recurrence.value.days] }
+    daysTouched = false
+    open.value = true
+  }
+
+  function openCreate(at: NewEventAt = {}) {
+    const now = toZonedInput(new Date(), timeZone.value)
+    const date = at.date ?? dateOf(now)
+    event.value = null
     title.value = ''
-    startLocal.value = defaultStart(date ? new Date(date) : undefined)
-    endLocal.value = defaultEnd(startLocal.value)
+    start.value = at.time
+      ? `${date}T${at.time}`
+      : date === dateOf(now)
+        ? addMinutesToInput(`${now.slice(0, 13)}:00`, 60)
+        : `${date}T${DEFAULT_TIME}`
+    end.value = addMinutesToInput(start.value, 60)
     isAllDay.value = false
     color.value = 'blue'
     location.value = ''
     description.value = ''
-    recurrenceFreq.value = 'none'
-    open.value = true
+    recurrence.value = emptyRecurrence()
+    begin()
   }
 
-  function openEdit(event: CalendarEvent) {
-    mode.value = 'edit'
-    editingId.value = event.id
-    title.value = event.title
-    startLocal.value = toLocalDateTimeInput(event.start_date)
-    endLocal.value = toLocalDateTimeInput(event.end_date)
-    isAllDay.value = event.is_all_day
-    color.value = event.color ?? 'blue'
-    location.value = event.location ?? ''
-    description.value = event.description ?? ''
-    recurrenceFreq.value = rruleToFreq(event.recurrence_rule)
-    open.value = true
+  function openEdit(occurrence: CalendarEvent) {
+    event.value = occurrence
+    title.value = occurrence.title
+    isAllDay.value = occurrence.is_all_day
+    // All-day events get sensible hours in case they are switched to "Com horário"
+    start.value = occurrence.is_all_day
+      ? `${occurrence.start_day}T${DEFAULT_TIME}`
+      : toZonedInput(occurrence.start_date, timeZone.value)
+    end.value = occurrence.is_all_day
+      ? `${occurrence.end_day}T10:00`
+      : toZonedInput(occurrence.end_date, timeZone.value)
+    color.value = occurrence.color ?? 'blue'
+    location.value = occurrence.location ?? ''
+    description.value = occurrence.description ?? ''
+    recurrence.value = recurrenceFromRule(occurrence.recurrence_rule, startDate.value)
+    begin()
   }
 
   function close() {
     open.value = false
   }
 
-  function onAllDayChange(val: boolean) {
-    isAllDay.value = val
-    if (val) {
-      startLocal.value = toLocalDateInput(localInputToISO(startLocal.value))
-      endLocal.value = toLocalDateInput(localInputToISO(endLocal.value))
-    } else {
-      startLocal.value = startLocal.value.includes('T')
-        ? startLocal.value
-        : startLocal.value + 'T09:00'
-      endLocal.value = endLocal.value.includes('T')
-        ? endLocal.value
-        : endLocal.value + 'T10:00'
+  /** Moving the start carries the end along (same duration) and the weekday of the repetition. */
+  function setStart(date: string | null, time: string) {
+    if (!date || !time) return
+    const duration = minutesBetweenInputs(start.value, end.value)
+    const before = startDate.value
+    start.value = `${date}T${time}`
+    if (duration >= 0) end.value = addMinutesToInput(start.value, duration)
+    if (!daysTouched && recurrence.value.days.length) {
+      recurrence.value = { ...recurrence.value, days: shiftWeekdays(recurrence.value.days, before, date) }
     }
   }
 
-  function onStartChange() {
-    // Auto-advance end if it's before start
-    if (endLocal.value < startLocal.value) {
-      endLocal.value = defaultEnd(startLocal.value)
+  function setEnd(date: string | null, time: string) {
+    if (date && time) end.value = `${date}T${time}`
+  }
+
+  function setRecurrence(draft: RecurrenceDraft) {
+    if (draft.freq === 'weekly') {
+      if (recurrence.value.freq !== 'weekly' && draft.days.length === 0) {
+        draft = { ...draft, days: [weekdayOfKey(startDate.value)] }
+      } else if (draft.days.join() !== recurrence.value.days.join()) {
+        daysTouched = true
+      }
+    }
+    recurrence.value = draft
+  }
+
+  function payload(): UpdateCalendarEventPayload & { title: string; start_date: string; end_date: string } {
+    const unchangedRule = event.value && !recurrenceChanged.value && dateOf(openedStart) === startDate.value
+    return {
+      title: title.value.trim(),
+      start_date: isAllDay.value ? startDate.value : zonedInputToIso(start.value, timeZone.value),
+      end_date: isAllDay.value ? endDate.value : zonedInputToIso(end.value, timeZone.value),
+      is_all_day: isAllDay.value,
+      color: color.value,
+      // null clears the field; leaving it out would keep the old text
+      location: location.value.trim() || null,
+      description: description.value.trim() || null,
+      recurrence_rule: unchangedRule
+        ? event.value!.recurrence_rule
+        : recurrenceToRule(recurrence.value, startDate.value),
     }
   }
 
-  async function submit() {
-    if (!isValid.value || submitting.value) return
+  async function run(action: () => Promise<unknown>, done: string, fallback: string): Promise<boolean> {
+    if (submitting.value) return false
     submitting.value = true
     try {
-      const payload = {
-        title: title.value.trim(),
-        start_date: localInputToISO(startLocal.value),
-        end_date: localInputToISO(endLocal.value),
-        is_all_day: isAllDay.value,
-        color: color.value,
-        location: location.value.trim() || undefined,
-        description: description.value.trim() || undefined,
-        recurrence_rule: buildRrule(recurrenceFreq.value, startLocal.value) || undefined,
-      }
-
-      if (mode.value === 'create') {
-        await store.createEvent(payload)
-        toast.success('Evento criado')
-      } else if (editingId.value) {
-        await store.updateEvent(editingId.value, payload)
-        toast.success('Evento atualizado')
-      }
+      await action()
+      toast.success(done)
       close()
-    } catch {
-      toast.error('Erro ao salvar evento')
+      return true
+    } catch (e) {
+      toast.error(failureMessage(e, fallback))
+      return false
     } finally {
       submitting.value = false
     }
   }
 
-  async function deleteEvent() {
-    if (!editingId.value) return
-    submitting.value = true
-    try {
-      await store.deleteEvent(editingId.value)
-      toast.success('Evento removido')
+  function save(scope: CalendarEditScope = 'series'): Promise<boolean> {
+    const current = event.value
+    if (!current) return run(() => store.createEvent(payload()), 'Evento criado', 'Não deu para criar o evento')
+    if (snapshot() === opened) {
       close()
-    } catch {
-      toast.error('Erro ao remover evento')
-    } finally {
-      submitting.value = false
+      return Promise.resolve(true)
     }
+    const { recurrence_rule, ...fields } = payload()
+    if (!current.is_recurring) {
+      return run(
+        () => store.updateEvent(current.event_id, { ...fields, recurrence_rule }),
+        'Evento atualizado',
+        'Não deu para salvar o evento',
+      )
+    }
+    const target = { scope, occurrence_date: current.occurrence_date }
+    return run(
+      () => store.updateEvent(current.event_id, scope === 'occurrence' ? fields : { ...fields, recurrence_rule }, target),
+      scope === 'occurrence' ? 'Só este dia mudou' : 'Série atualizada',
+      'Não deu para salvar o evento',
+    )
+  }
+
+  function remove(scope: CalendarEditScope = 'series'): Promise<boolean> {
+    const current = event.value
+    if (!current) return Promise.resolve(false)
+    const target = current.is_recurring && scope === 'occurrence'
+      ? { scope, occurrence_date: current.occurrence_date }
+      : undefined
+    return run(
+      () => store.deleteEvent(current.event_id, target),
+      !current.is_recurring ? 'Evento excluído' : target ? 'Só este dia foi excluído' : 'Série excluída',
+      'Não deu para excluir o evento',
+    )
   }
 
   return {
     open,
-    mode,
     submitting,
+    event,
+    isRecurring,
+    recurrenceChanged,
+    problem,
+    canSave,
     title,
-    startLocal,
-    endLocal,
+    startDate,
+    startTime,
+    endDate,
+    endTime,
     isAllDay,
     color,
     location,
     description,
-    recurrenceFreq,
-    isValid,
+    recurrence,
+    isDirty: () => snapshot() !== opened,
     openCreate,
     openEdit,
     close,
-    onAllDayChange,
-    onStartChange,
-    submit,
-    deleteEvent,
+    setStart,
+    setEnd,
+    setRecurrence,
+    save,
+    remove,
   }
 }

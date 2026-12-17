@@ -105,7 +105,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | | `/finance/reports`, `/finance/reports/yearly` | Relatório mensal e anual |
 | Tarefas | `/tasks` | Listas, tags, subtarefas, recorrência |
 | Hábitos | `/habits`, `/habits/:id` | Tracking, streaks e heatmap |
-| Agenda | `/calendar` | Eventos |
+| Agenda | `/calendar` | Eventos por semana, mês ou lista; eventos que se repetem, mudando ou excluindo só um dia ou toda a série; arrastar para outro dia (desktop) |
 | Relatórios | `/reports` | Produtividade e comparativos |
 | Preços | `/prices`, `/prices/records`, `/prices/products`, `/prices/purchases` | Histórico de preços e patrimônio |
 | Compras | `/purchases` | Lista e sessões de compra |

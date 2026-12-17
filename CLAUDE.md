@@ -147,6 +147,20 @@ nada no navegador a partir de outras listas.
   "Abrir conversa" leva a `/assistant?conversation=<id>`.
 - Módulo oculto em Configurações não aparece: o backend já omite os dados (`habits: null`, tarefas e eventos vazios).
 
+### Agenda (`/calendar`)
+
+`pages/calendar/CalendarPage.vue` + `features/calendar/`. Semana, Mês e Lista no desktop; Lista e Mês (bolinhas + dia
+escolhido, `CalendarMonthCompact`) no celular.
+
+- A API devolve **ocorrências**: `id` é da ocorrência, `event_id` é o evento guardado. Editar e excluir usam
+  `event_id`; num evento que se repete, com `{ scope, occurrence_date }`.
+- `CalendarEventSheet` (regras em `useEventForm`) pergunta "Só este dia" ou "Toda a série" ao salvar e excluir. Mudar a
+  própria repetição vale sempre para a série. Arrastar no mês muda só o dia arrastado.
+- Colocar eventos nos dias por `start_day`/`end_day`; horas pelo fuso do perfil (`useUserTimeZone`, helpers `zoned*`),
+  nunca pelo fuso do navegador nem pela data UTC.
+- O store guarda períodos já buscados e refaz a busca depois de cada mudança; não alterar a lista na mão.
+- `/calendar?event=<id da ocorrência>` abre o evento (usado pela Hoje).
+
 ## Path Aliases
 
 ```typescript

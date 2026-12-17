@@ -1,57 +1,48 @@
 <script setup lang="ts">
-import { Skeleton } from '@ui/skeleton'
 import type { CalendarDay, CalendarEvent, CalendarWeek } from '@/types/calendar'
 import CalendarDayCell from './CalendarDayCell.vue'
 
+/** The month on the desktop: events inside the days, draggable from one day to another. */
 defineProps<{
   weeks: CalendarWeek[]
-  loading?: boolean
+  timeZone: string
 }>()
 
 const emit = defineEmits<{
   clickDay: [day: CalendarDay]
+  clickMore: [day: CalendarDay]
   clickEvent: [event: CalendarEvent]
-  dropEvent: [eventId: string, day: CalendarDay]
+  dropEvent: [eventId: string, fromDay: string, day: CalendarDay]
 }>()
 
-const WEEKDAY_HEADERS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 </script>
 
 <template>
-  <div class="flex-1 flex flex-col overflow-hidden">
-    <!-- Weekday headers -->
-    <div class="grid grid-cols-7 border-b shrink-0" style="border-color: hsl(var(--border) / 0.4)">
+  <div class="flex-1 min-h-0 flex flex-col bg-card rounded-lg overflow-hidden">
+    <div class="grid grid-cols-7 border-b border-border shrink-0">
       <div
-        v-for="day in WEEKDAY_HEADERS"
+        v-for="day in WEEKDAYS"
         :key="day"
-        class="py-2 text-center text-[10px] font-semibold uppercase tracking-[0.08em] select-none"
-        style="color: hsl(var(--muted-foreground) / 0.4)"
+        class="py-2 text-center text-[11px] font-semibold uppercase tracking-widest select-none text-muted-foreground"
       >
         {{ day }}
       </div>
     </div>
 
-    <!-- Loading skeleton overlay -->
-    <div v-if="loading" class="flex-1 p-4 grid grid-cols-7 gap-1">
-      <Skeleton v-for="i in 35" :key="i" class="h-[80px] rounded-md" />
-    </div>
-
-    <!-- Grid rows -->
-    <div v-else class="flex-1 overflow-y-auto">
-      <div
-        v-for="(week, wi) in weeks"
-        :key="wi"
-        class="grid grid-cols-7"
-      >
+    <div class="flex-1 min-h-0 overflow-y-auto grid auto-rows-[minmax(min-content,1fr)]">
+      <div v-for="(week, wi) in weeks" :key="wi" class="grid grid-cols-7">
         <CalendarDayCell
-          v-for="(day, di) in week"
-          :key="`${wi}-${di}`"
+          v-for="day in week"
+          :key="day.key"
           :day="day"
-          :class="di === 6 ? 'border-r-0' : ''"
-          :style="wi === weeks.length - 1 ? 'border-bottom: none' : ''"
+          :time-zone="timeZone"
+          class="last:border-r-0"
+          :class="wi === weeks.length - 1 && 'border-b-0'"
           @click-day="emit('clickDay', $event)"
+          @click-more="emit('clickMore', $event)"
           @click-event="emit('clickEvent', $event)"
-          @drop-event="(id, d) => emit('dropEvent', id, d)"
+          @drop-event="(id, from, to) => emit('dropEvent', id, from, to)"
         />
       </div>
     </div>

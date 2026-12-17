@@ -2,9 +2,9 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { Repeat2 } from 'lucide-vue-next'
 import type { CalendarEvent } from '@/types/calendar'
-import { eventColor, formatZonedTime, toDateKey, zonedDateKey, zonedMinutes } from '../utils/calendarHelpers'
+import { useNow } from '@vueuse/core'
+import { eventColor, formatZonedTime, toDateKey, zonedMinutes } from '../utils/calendarHelpers'
 import { useWeekPositioning } from '../composables/useEventPositioning'
-import { useUserTimeZone } from '../composables/useUserTimeZone'
 
 const HOUR_HEIGHT = 64
 const TOTAL_HEIGHT = HOUR_HEIGHT * 24
@@ -16,7 +16,9 @@ const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const props = defineProps<{
   weekDays: Date[]
   events: CalendarEvent[]
-  loading?: boolean
+  /** YYYY-MM-DD */
+  today: string
+  timeZone: string
 }>()
 
 const emit = defineEmits<{
@@ -25,41 +27,37 @@ const emit = defineEmits<{
 }>()
 
 const scrollContainer = ref<HTMLElement | null>(null)
-const timeZone = useUserTimeZone()
+const now = useNow({ interval: 60_000 })
 
 const weekDaysRef = computed(() => props.weekDays)
 const eventsRef = computed(() => props.events)
 
-const { positionedByDay } = useWeekPositioning(weekDaysRef, eventsRef, timeZone)
-
-const todayKey = computed(() => zonedDateKey(new Date(), timeZone.value))
+const { positionedByDay } = useWeekPositioning(weekDaysRef, eventsRef, computed(() => props.timeZone))
 
 function isTodayCol(day: Date): boolean {
-  return toDateKey(day) === todayKey.value
+  return toDateKey(day) === props.today
 }
 
-function getCurrentTimePct(): number {
-  return (zonedMinutes(new Date(), timeZone.value) / 1440) * 100
-}
+const nowPct = computed(() => (zonedMinutes(now.value, props.timeZone) / 1440) * 100)
 
 onMounted(async () => {
   await nextTick()
   if (scrollContainer.value) {
-    const scrollToMins = Math.max(0, zonedMinutes(new Date(), timeZone.value) - 60)
+    const scrollToMins = Math.max(0, zonedMinutes(now.value, props.timeZone) - 60)
     scrollContainer.value.scrollTop = (scrollToMins / 1440) * TOTAL_HEIGHT
   }
 })
 </script>
 
 <template>
-  <div class="flex flex-col flex-1 overflow-hidden">
+  <div class="flex flex-col flex-1 min-h-0 bg-card rounded-lg overflow-hidden">
     <!-- Day headers row -->
     <div class="grid shrink-0 border-b border-border grid-cols-[56px_repeat(7,minmax(0,1fr))]">
       <div class="border-r border-border" />
       <div
         v-for="(day, i) in weekDays"
         :key="i"
-        class="flex flex-col items-center justify-center py-2 border-r border-border gap-0.5"
+        class="flex flex-col items-center justify-center py-2 border-r border-border last:border-r-0 gap-0.5"
       >
         <span
           class="text-[10px] font-semibold uppercase tracking-[0.08em]"
@@ -87,7 +85,7 @@ onMounted(async () => {
       <div
         v-for="(dayData, i) in positionedByDay"
         :key="i"
-        class="flex flex-col gap-[2px] px-1 py-1 border-r border-border min-w-0"
+        class="flex flex-col gap-[2px] px-1 py-1 border-r border-border last:border-r-0 min-w-0"
       >
         <button
           v-for="event in dayData.allDay"
@@ -124,13 +122,13 @@ onMounted(async () => {
         <div
           v-for="(dayData, dayIdx) in positionedByDay"
           :key="dayIdx"
-          class="relative border-r border-border"
+          class="relative border-r border-border last:border-r-0"
         >
           <!-- Hour grid lines -->
           <div
             v-for="hour in HOURS"
             :key="hour"
-            class="absolute w-full border-t border-border/50 cursor-pointer hover:bg-muted/50"
+            class="absolute w-full border-t border-border cursor-pointer hover:bg-muted/50"
             :style="{ top: `${hour * HOUR_HEIGHT}px`, height: `${HOUR_HEIGHT}px` }"
             @click="emit('clickSlot', dayData.day, hour)"
           />
@@ -139,7 +137,7 @@ onMounted(async () => {
           <div
             v-if="isTodayCol(dayData.day)"
             class="absolute w-full z-20 flex items-center pointer-events-none"
-            :style="{ top: `${getCurrentTimePct()}%` }"
+            :style="{ top: `${nowPct}%` }"
           >
             <div class="w-2 h-2 rounded-full shrink-0 -ml-1 bg-destructive" />
             <div class="flex-1 h-[1.5px] bg-destructive" />
@@ -150,7 +148,7 @@ onMounted(async () => {
             v-for="pos in dayData.positioned"
             :key="pos.event.id"
             type="button"
-            class="absolute z-10 rounded overflow-hidden text-left px-1.5 py-0.5 bg-muted border-l-2 hover:brightness-125"
+            class="absolute z-10 flex flex-col justify-start rounded overflow-hidden text-left px-1.5 py-0.5 bg-muted border-l-2 hover:brightness-125"
             :style="{
               top: `${pos.topPct}%`,
               height: `${pos.heightPct}%`,

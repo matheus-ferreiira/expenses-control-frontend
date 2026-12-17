@@ -78,6 +78,8 @@ export interface CalendarFilters {
 
 export interface CalendarDay {
   date: Date
+  /** YYYY-MM-DD */
+  key: string
   isCurrentMonth: boolean
   isToday: boolean
   isWeekend: boolean
