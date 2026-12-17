@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { tasksApi } from '@/services/api/tasks'
 import type {
   Task,
+  TaskDeleteScope,
   TaskStatus,
   Subtask,
   CreateTaskPayload,
@@ -13,7 +14,7 @@ import type {
 /** Máximo por página aceito pelo backend: as tarefas em aberto são buscadas página a página até o fim. */
 const OPEN_PAGE_SIZE = 500
 /** Concluídas: só as mais recentes (a aba Concluídas e o resumo do dia não precisam do histórico todo). */
-const COMPLETED_LIMIT = 100
+export const COMPLETED_LIMIT = 100
 
 export const useTaskStore = defineStore('tasks', () => {
   const tasks = ref<Task[]>([])
@@ -162,6 +163,19 @@ export const useTaskStore = defineStore('tasks', () => {
     if (idx !== -1) tasks.value[idx] = updated
   }
 
+  function inSeriesOf(task: Task): (t: Task) => boolean {
+    const root = task.parent_task_id ?? task.id
+    return (t) => (t.parent_task_id ?? t.id) === root
+  }
+
+  /** A regra de repetição é da rotina inteira: o backend muda todas as ocorrências, a tela acompanha. */
+  function applyUpdate(updated: Task, patch: UpdateTaskPayload, latest = true) {
+    if (latest) replaceTask(updated)
+    if (patch.recurrence_type === undefined && patch.recurrence_config === undefined) return
+    const { recurrence_type, recurrence_config } = updated
+    tasks.value.filter(inSeriesOf(updated)).forEach((t) => Object.assign(t, { recurrence_type, recurrence_config }))
+  }
+
   function patchLocal(id: string, patch: Partial<Task>): Task | null {
     const idx = tasks.value.findIndex((t) => t.id === id)
     if (idx === -1) return null
@@ -185,8 +199,7 @@ export const useTaskStore = defineStore('tasks', () => {
   async function updateTask(id: string, payload: UpdateTaskPayload): Promise<Task> {
     try {
       const updated = await tasksApi.update(id, payload)
-      const idx = tasks.value.findIndex((t) => t.id === id)
-      if (idx !== -1) tasks.value[idx] = updated
+      applyUpdate(updated, payload)
       return updated
     } catch (e: unknown) {
       error.value = 'Erro ao atualizar tarefa'
@@ -194,35 +207,52 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
-  async function deleteTask(id: string) {
+  /** `series` acaba com a rotina: saem as ocorrências em aberto e as concluídas param de repetir. */
+  async function deleteTask(id: string, scope: TaskDeleteScope = 'occurrence') {
     try {
-      await tasksApi.delete(id)
-      tasks.value = tasks.value.filter((t) => t.id !== id)
-      total.value--
+      const task = tasks.value.find((t) => t.id === id)
+      await tasksApi.delete(id, scope)
+      if (task && scope === 'series') {
+        const inSeries = inSeriesOf(task)
+        tasks.value = tasks.value
+          .filter((t) => !inSeries(t) || t.status === 'completed')
+          .map((t) => (inSeries(t) ? { ...t, recurrence_type: 'none', recurrence_config: null } : t))
+      } else {
+        tasks.value = tasks.value.filter((t) => t.id !== id)
+      }
+      total.value = tasks.value.length
     } catch (e: unknown) {
       error.value = 'Erro ao excluir tarefa'
       throw e
     }
   }
 
-  // Optimistic update: patches local state immediately, rolls back on API error
-  async function optimisticUpdate(id: string, patch: UpdateTaskPayload): Promise<Task> {
-    const idx = tasks.value.findIndex((t) => t.id === id)
-    if (idx === -1) return updateTask(id, patch)
+  const updateQueue = new Map<string, Promise<Task>>()
 
-    // Só os campos que existem na tarefa (label_ids/tag_ids não são campos dela)
-    const fields: UpdateTaskPayload = { ...patch }
-    delete fields.label_ids
-    delete fields.tag_ids
-    const prev = patchLocal(id, fields as Partial<Task>)
+  /**
+   * Mostra a mudança na hora e desfaz se o backend recusar. Mudanças seguidas na mesma tarefa vão uma de
+   * cada vez, e só a resposta da última troca a tarefa na tela: a de uma anterior desfaria a mais nova.
+   */
+  async function optimisticUpdate(id: string, patch: UpdateTaskPayload): Promise<Task> {
+    const prev = patchLocal(id, patch)
+    if (!prev) return updateTask(id, patch)
+
+    const before = updateQueue.get(id)?.catch(() => undefined)
+    const request = Promise.resolve(before).then(() => tasksApi.update(id, patch))
+    updateQueue.set(id, request)
+    const isLatest = () => updateQueue.get(id) === request
 
     try {
-      const updated = await tasksApi.update(id, patch)
-      replaceTask(updated)
+      const updated = await request
+      applyUpdate(updated, patch, isLatest())
       return updated
     } catch (e) {
-      if (prev) replaceTask(prev)
+      // Volta só os campos desta mudança
+      const keys = Object.keys(patch) as (keyof UpdateTaskPayload & keyof Task)[]
+      patchLocal(id, Object.fromEntries(keys.map((key) => [key, prev[key]])) as Partial<Task>)
       throw e
+    } finally {
+      if (isLatest()) updateQueue.delete(id)
     }
   }
 
@@ -244,11 +274,14 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
-  /** Reabre pelo endpoint próprio (PATCH /reopen): volta para pendente e limpa completed_at. */
-  async function reopenTask(id: string): Promise<Task> {
+  /**
+   * Reabre pelo endpoint próprio (PATCH /reopen): volta para pendente e limpa completed_at. As subtarefas
+   * ficam como estão; o "Desfazer" passa as que a conclusão tinha acabado de fechar, para reabrirem junto.
+   */
+  async function reopenTask(id: string, subtaskIds: string[] = []): Promise<Task> {
     const prev = patchLocal(id, { status: 'pending', completed_at: null })
     try {
-      const updated = await tasksApi.reopen(id)
+      const updated = await tasksApi.reopen(id, subtaskIds)
       replaceTask(updated)
       return updated
     } catch (e) {
@@ -269,6 +302,20 @@ export const useTaskStore = defineStore('tasks', () => {
     const current = tasks.value.find((t) => t.id === id)
     if (status === 'pending' && current?.status === 'completed') return reopenTask(id)
     return optimisticUpdate(id, { status })
+  }
+
+  /** Lista excluída: as tarefas dela ficam sem lista (como no backend). */
+  function clearList(listId: string) {
+    for (const task of tasks.value) {
+      if (task.task_list_id === listId) Object.assign(task, { task_list_id: null, task_list: null })
+    }
+  }
+
+  /** Lista renomeada: atualiza o nome mostrado nas tarefas */
+  function renameList(listId: string, name: string) {
+    for (const task of tasks.value) {
+      if (task.task_list?.id === listId) task.task_list = { ...task.task_list, name }
+    }
   }
 
   async function archiveTask(id: string): Promise<void> {
@@ -367,6 +414,8 @@ export const useTaskStore = defineStore('tasks', () => {
     reopenTask,
     toggleComplete,
     changeStatus,
+    clearList,
+    renameList,
     archiveTask,
     reorderTasks,
     createSubtask,

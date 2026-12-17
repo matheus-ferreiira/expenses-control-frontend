@@ -1,5 +1,5 @@
-import type { Task, TaskStatus, TaskPriority, RecurrenceType } from '@/types/tasks'
-import { isOverdue, isToday, isTomorrow, formatRelative, formatDate } from '@/utils/date'
+import type { Task, TaskPriority, RecurrenceType } from '@/types/tasks'
+import { formatDate, isOverdue, toISODate, today } from '@/utils/date'
 
 // ── Repetição ────────────────────────────────────────────────────────────────
 
@@ -106,86 +106,146 @@ export function firstApiError(e: unknown): string | null {
   return first?.[0] ?? null
 }
 
-const PRIORITY_ORDER: Record<TaskPriority, number> = {
-  urgent: 0,
-  high:   1,
-  normal: 2,
-  low:    3,
+// ── Datas ────────────────────────────────────────────────────────────────────
+
+/** Dia YYYY-MM-DD a `days` dias de `from` (hoje, se não vier) */
+export function dayFrom(days: number, from: string = today()): string {
+  const d = new Date(`${from}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  return toISODate(d)
 }
 
-export type SortField = 'priority' | 'due_date' | 'created_at' | 'title' | 'order'
-export type SortDirection = 'asc' | 'desc'
+/** Primeiro dia que a regra aceita a partir de `from`: uma rotina de seg/qua não começa numa quinta. */
+export function firstDayOfRule(from: string, rule: RecurrenceDraft): string {
+  const accepted = rule.type === 'weekly' ? rule.days : rule.type === 'weekdays' ? [1, 2, 3, 4, 5] : []
+  if (!accepted.length) return from
+  for (let i = 0; i < 7; i++) {
+    const day = dayFrom(i, from)
+    if (accepted.includes(new Date(`${day}T12:00:00`).getDay())) return day
+  }
+  return from
+}
 
-export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
-  return tasks.reduce(
-    (acc, task) => {
-      acc[task.status].push(task)
-      return acc
-    },
-    { pending: [], in_progress: [], completed: [], cancelled: [] } as Record<TaskStatus, Task[]>,
+/** Dia em palavras: "Hoje", "Ontem", "Há 3 dias", "sábado", "12 de jan." */
+export function dayLabel(date: string): string {
+  const now = today()
+  const days = Math.round((Date.parse(date) - Date.parse(now)) / 86_400_000)
+  if (days === 0) return 'Hoje'
+  if (days === 1) return 'Amanhã'
+  if (days === -1) return 'Ontem'
+  if (days < 0 && days > -7) return `Há ${-days} dias`
+  if (days > 0 && days < 7) return formatDate(date, { weekday: 'long' })
+  const year = date.slice(0, 4) === now.slice(0, 4) ? undefined : 'numeric'
+  return formatDate(date, { day: 'numeric', month: 'short', year })
+}
+
+// ── Estado ───────────────────────────────────────────────────────────────────
+
+export function isTaskOpen(task: Task): boolean {
+  return task.status === 'pending' || task.status === 'in_progress'
+}
+
+/** Atrasada = o DIA passou. A tarefa de hoje, com ou sem horário, só atrasa amanhã. */
+export function isTaskOverdue(task: Task): boolean {
+  return !!task.due_date && isTaskOpen(task) && isOverdue(task.due_date)
+}
+
+export function isTaskRecurring(task: Task): boolean {
+  return !!task.recurrence_type && task.recurrence_type !== 'none'
+}
+
+/** Linhas do cartão de campos (TaskFieldsCard) */
+export type TaskFieldId = 'date' | 'time' | 'recurrence' | 'list' | 'priority' | 'estimate'
+
+// ── Abas, filtro por lista e grupos ──────────────────────────────────────────
+
+export const TASK_VIEWS = ['all', 'today', 'upcoming', 'overdue', 'completed'] as const
+export type TaskViewId = (typeof TASK_VIEWS)[number]
+
+/** Filtro por lista: null = todas; NO_LIST = só as sem lista; senão, o id da lista */
+export type TaskListFilter = string | null
+export const NO_LIST = 'none'
+
+export function tasksInList(tasks: Task[], filter: TaskListFilter): Task[] {
+  if (filter === null) return tasks
+  return tasks.filter((t) => (filter === NO_LIST ? !t.task_list_id : t.task_list_id === filter))
+}
+
+/** O que cada aba mostra. "Hoje" também traz as já feitas do dia. */
+export function tasksInView(tasks: Task[], view: TaskViewId): Task[] {
+  const now = today()
+  switch (view) {
+    case 'today':
+      return tasks.filter((t) => t.due_date === now && t.status !== 'cancelled')
+    case 'upcoming':
+      return tasks.filter((t) => isTaskOpen(t) && !!t.due_date && t.due_date > now)
+    case 'overdue':
+      return tasks.filter(isTaskOverdue)
+    case 'completed':
+      return tasks.filter((t) => t.status === 'completed')
+    default:
+      return tasks.filter(isTaskOpen)
+  }
+}
+
+const PRIORITY_ORDER: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3 }
+
+/** Ordem dentro de um grupo: dia, horário (sem horário por último), prioridade e posição */
+export function compareTasks(a: Task, b: Task): number {
+  return (
+    (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') ||
+    (a.due_time ?? '99').localeCompare(b.due_time ?? '99') ||
+    PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+    a.order - b.order
   )
 }
 
-export function sortTasks(tasks: Task[], field: SortField, direction: SortDirection): Task[] {
-  return [...tasks].sort((a, b) => {
-    let cmp = 0
-
-    switch (field) {
-      case 'priority':
-        cmp = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
-        break
-      case 'due_date':
-        if (!a.due_date && !b.due_date) cmp = 0
-        else if (!a.due_date) cmp = 1
-        else if (!b.due_date) cmp = -1
-        else cmp = new Date(a.due_date).getTime() - new Date(b.due_date).getTime()
-        break
-      case 'created_at':
-        cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-        break
-      case 'title':
-        cmp = a.title.localeCompare(b.title, 'pt-BR')
-        break
-      case 'order':
-        cmp = a.order - b.order
-        break
-    }
-
-    return direction === 'asc' ? cmp : -cmp
-  })
+export interface TaskGroup {
+  id: string
+  label: string
+  tasks: Task[]
 }
 
-export function isTaskOverdue(task: Task): boolean {
-  if (!task.due_date) return false
-  if (task.status === 'completed' || task.status === 'cancelled') return false
-  return isOverdue(task.due_date)
-}
+/** Grupos da tela: por período do dia em "Hoje", por prazo nas outras abas */
+export function groupTasks(tasks: Task[], view: TaskViewId): TaskGroup[] {
+  const now = today()
+  const tomorrow = dayFrom(1, now)
+  const week = dayFrom(7, now)
+  const hour = (t: Task) => Number(t.due_time?.slice(0, 2))
+  const done = (t: Task) => t.status === 'completed'
 
-export function isTaskDueToday(task: Task): boolean {
-  if (!task.due_date) return false
-  return isToday(task.due_date)
-}
+  const rules: [id: string, label: string, test: (t: Task) => boolean][] =
+    view === 'today'
+      ? [
+          ['done', 'Feitas', done],
+          ['morning', 'Manhã', (t) => hour(t) < 12],
+          ['afternoon', 'Tarde', (t) => hour(t) < 18],
+          ['evening', 'Noite', (t) => hour(t) >= 18],
+          ['no-time', 'Sem horário', () => true],
+        ]
+      : [
+          ['done', 'Concluídas', done],
+          ['no-date', 'Sem data', (t) => !t.due_date],
+          ['overdue', 'Atrasadas', (t) => t.due_date! < now],
+          ['today', 'Hoje', (t) => t.due_date === now],
+          ['tomorrow', 'Amanhã', (t) => t.due_date === tomorrow],
+          ['week', 'Próximos 7 dias', (t) => t.due_date! <= week],
+          ['later', 'Mais para frente', () => true],
+        ]
+  const order =
+    view === 'today'
+      ? ['morning', 'afternoon', 'evening', 'no-time', 'done']
+      : ['overdue', 'today', 'tomorrow', 'week', 'later', 'no-date', 'done']
 
-export function isTaskDueTomorrow(task: Task): boolean {
-  if (!task.due_date) return false
-  return isTomorrow(task.due_date)
-}
-
-export function formatDueDate(dueDate: string | null): string {
-  if (!dueDate) return ''
-  if (isToday(dueDate)) return 'Hoje'
-  if (isTomorrow(dueDate)) return 'Amanhã'
-  return formatRelative(dueDate)
-}
-
-export function formatDueDateShort(dueDate: string | null): string {
-  if (!dueDate) return ''
-  if (isToday(dueDate)) return 'Hoje'
-  if (isTomorrow(dueDate)) return 'Amanhã'
-  return formatDate(dueDate, { day: '2-digit', month: 'short' })
-}
-
-export function getSubtaskProgress(task: Task): number {
-  if (task.subtasks_count === 0) return 0
-  return Math.round((task.completed_subtasks_count / task.subtasks_count) * 100)
+  const groups = new Map<string, TaskGroup>(rules.map(([id, label]) => [id, { id, label, tasks: [] }]))
+  for (const task of tasks) {
+    const rule = rules.find(([, , test]) => test(task))
+    if (rule) groups.get(rule[0])!.tasks.push(task)
+  }
+  for (const group of groups.values()) {
+    // Concluídas: a mais recente primeiro
+    if (group.id === 'done') group.tasks.sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
+    else group.tasks.sort(compareTasks)
+  }
+  return order.map((id) => groups.get(id)!).filter((g) => g.tasks.length > 0)
 }

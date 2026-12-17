@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { CalendarClock, CalendarDays } from 'lucide-vue-next'
 import { Skeleton } from '@ui/skeleton'
 import DashboardCardHeader from './DashboardCardHeader.vue'
@@ -27,9 +27,10 @@ const emit = defineEmits<{
   toggle: [item: DashboardAgendaItem]
 }>()
 
-/** An event opens in the Agenda, where it is edited */
-function opensEvent(item: DashboardAgendaItem): boolean {
-  return item.type === 'event' && !!props.calendarLink
+/** Where an item is edited: a task in Tarefas, an event in the Agenda (unless the module is hidden) */
+function editLink(item: DashboardAgendaItem): RouteLocationRaw | null {
+  if (item.type === 'task') return { name: ROUTES.TASKS, query: { task: item.id } }
+  return props.calendarLink ? { name: ROUTES.CALENDAR, query: { event: item.id } } : null
 }
 
 function timeText(item: DashboardAgendaItem): string {
@@ -91,10 +92,10 @@ function detail(item: DashboardAgendaItem): string {
         </span>
 
         <component
-          :is="opensEvent(item) ? RouterLink : 'div'"
-          :to="opensEvent(item) ? { name: ROUTES.CALENDAR, query: { event: item.id } } : undefined"
+          :is="editLink(item) ? RouterLink : 'div'"
+          :to="editLink(item) ?? undefined"
           class="min-w-0 flex-1"
-          :class="opensEvent(item) && 'hover:opacity-80 transition-opacity'"
+          :class="editLink(item) && 'hover:opacity-80 transition-opacity'"
         >
           <p
             class="text-[14px] font-medium truncate"

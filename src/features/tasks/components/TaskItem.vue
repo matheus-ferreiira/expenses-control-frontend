@@ -1,148 +1,87 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CheckCircle2, Repeat } from 'lucide-vue-next'
+import { Repeat } from 'lucide-vue-next'
+import DashboardTick from '@/features/dashboard/components/DashboardTick.vue'
+import { toISODate } from '@/utils/date'
 import type { Task } from '@/types/tasks'
-import { isTaskOverdue, isTaskDueToday, isTaskDueTomorrow, formatDueDateShort } from '../utils/taskHelpers'
+import { dayLabel, isTaskOverdue, isTaskRecurring } from '../utils/taskHelpers'
 
-const props = withDefaults(defineProps<{
+/** Linha da tarefa, no mesmo formato da Hoje: bolinha, título, detalhe e quando. Tocar abre o detalhe. */
+const props = defineProps<{
   task: Task
-  /** false na period view (hora exibida na coluna externa) */
-  showTime?: boolean
-  /** false na period view (toda linha é de hoje — label redundante) */
-  showDate?: boolean
-  /** true quando o wrapper fornece o divisor */
-  noBorder?: boolean
-}>(), {
-  // prop booleana ausente vira false no Vue — o default precisa ser explícito
-  showTime: true,
-  showDate: true,
-  noBorder: false,
-})
+  busy?: boolean
+  /** O grupo já diz o dia ("Hoje", "Amanhã"): mostra só o horário */
+  hideDay?: boolean
+  /** Já filtrado por uma lista: o nome dela seria repetido em todas as linhas */
+  hideList?: boolean
+}>()
 
 const emit = defineEmits<{
   toggle: [id: string]
   open: [task: Task]
 }>()
 
-const isCompleted = computed(() => props.task.status === 'completed')
-const isCancelled = computed(() => props.task.status === 'cancelled')
-const overdue = computed(() => isTaskOverdue(props.task))
-const dueToday = computed(() => isTaskDueToday(props.task))
-const dueTomorrow = computed(() => isTaskDueTomorrow(props.task))
-const dueDateLabel = computed(() => formatDueDateShort(props.task.due_date))
-const displayTime = computed(() => props.showTime !== false)
+const done = computed(() => props.task.status === 'completed')
 
-// Anel do checkbox comunica prioridade — cores sólidas do sistema
-const checkboxClass = computed(() => {
-  switch (props.task.priority) {
-    case 'urgent': return 'border-destructive'
-    case 'high':   return 'border-warning'
-    case 'normal': return 'border-muted-foreground'
-    default:       return 'border-border'
-  }
+const urgency = computed(() => {
+  if (done.value) return null
+  if (props.task.priority === 'urgent') return { text: 'Urgente', tone: 'text-destructive' }
+  return props.task.priority === 'high' ? { text: 'Alta', tone: 'text-warning' } : null
+})
+
+const details = computed(() => {
+  const { task } = props
+  const parts: string[] = []
+  if (task.task_list && !props.hideList) parts.push(task.task_list.name)
+  if (task.subtasks_count > 0) parts.push(`${task.completed_subtasks_count}/${task.subtasks_count} subtarefas`)
+  if (!parts.length && task.description) parts.push(task.description)
+  return parts.join(' · ')
+})
+
+const when = computed(() => {
+  const { task } = props
+  if (done.value) return task.completed_at ? dayLabel(toISODate(new Date(task.completed_at))) : ''
+  const parts: string[] = []
+  if (task.due_date && !props.hideDay) parts.push(dayLabel(task.due_date))
+  if (task.due_time) parts.push(task.due_time.slice(0, 5))
+  return parts.join(', ')
 })
 </script>
 
 <template>
-  <div
-    class="group flex items-center transition-colors hover:bg-muted"
-    :class="noBorder ? '' : 'border-b border-border last:border-0'"
-  >
-    <!-- Checkbox — large touch target -->
+  <li class="flex items-center gap-3 px-4 py-2.5">
+    <DashboardTick
+      :done="done"
+      :busy="busy"
+      :label="`${done ? 'Reabrir' : 'Concluir'} ${task.title}`"
+      @toggle="emit('toggle', task.id)"
+    />
+
     <button
       type="button"
-      class="size-11 flex items-center justify-center shrink-0 -ml-1 rounded-full transition-all active:scale-95"
-      :disabled="isCancelled"
-      :aria-label="isCompleted ? 'Desmarcar tarefa' : 'Concluir tarefa'"
-      @click.stop="emit('toggle', task.id)"
-    >
-      <!-- Completed: solid check icon -->
-      <CheckCircle2 v-if="isCompleted" :size="20" class="text-success" />
-      <!-- Pending: priority-coloured ring -->
-      <span
-        v-else
-        class="size-5 rounded-full border-2 transition-all"
-        :class="checkboxClass"
-      />
-    </button>
-
-    <!-- Content — opens detail sheet -->
-    <div
-      class="flex-1 min-w-0 flex items-center gap-2 py-3 pr-3 cursor-pointer"
+      class="min-w-0 flex-1 flex items-center gap-3 text-left rounded-md hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       @click="emit('open', task)"
     >
-      <!-- Left: title + secondary meta -->
-      <div class="flex-1 min-w-0">
-        <p
-          class="text-[14px] font-medium leading-snug truncate"
-          :class="isCompleted || isCancelled
-            ? 'line-through text-muted-foreground'
-            : 'text-foreground'"
-        >
-          {{ task.title }}
-          <Repeat
-            v-if="task.recurrence_type && task.recurrence_type !== 'none'"
-            :size="11"
-            class="inline ml-1 mb-0.5 align-middle text-muted-foreground"
-          />
-        </p>
-        <div class="flex items-center gap-1.5 mt-0.5">
-          <p
-            v-if="task.description"
-            class="text-[12px] text-muted-foreground truncate"
-          >{{ task.description }}</p>
-          <span
-            v-else-if="task.task_list"
-            class="text-[11px] text-muted-foreground"
-          >{{ task.task_list.name }}</span>
-        </div>
-      </div>
+      <span class="min-w-0 flex-1">
+        <span
+          class="block truncate text-[14px] font-medium"
+          :class="done ? 'line-through text-muted-foreground' : 'text-foreground'"
+        >{{ task.title }}</span>
+        <span v-if="urgency || details" class="flex items-center gap-1 text-[12px] text-muted-foreground">
+          <span v-if="urgency" class="shrink-0 font-medium" :class="urgency.tone">{{ urgency.text }}</span>
+          <span v-if="urgency && details" aria-hidden="true">·</span>
+          <span class="truncate">{{ details }}</span>
+        </span>
+      </span>
 
-      <!-- Right: badges in two rows -->
-      <div class="flex flex-col items-end gap-0.5 shrink-0">
-        <!-- Top row: priority badge + subtask count -->
-        <div class="flex items-center gap-1">
-          <span
-            v-if="task.priority === 'urgent' && !isCompleted"
-            class="text-[10px] rounded-full px-1.5 py-0.5 bg-muted text-destructive font-medium"
-          >P1</span>
-          <span
-            v-else-if="task.priority === 'high' && !isCompleted"
-            class="text-[10px] rounded-full px-1.5 py-0.5 bg-muted text-warning font-medium"
-          >P2</span>
-          <span
-            v-if="task.subtasks_count > 0"
-            class="text-[10px] tabular-nums text-muted-foreground"
-          >{{ task.completed_subtasks_count }}/{{ task.subtasks_count }}</span>
-        </div>
-
-        <!-- Bottom row: time + date -->
-        <div class="flex items-center gap-1">
-          <span
-            v-if="task.due_time && displayTime"
-            class="text-[11px] tabular-nums text-muted-foreground"
-          >{{ task.due_time.slice(0, 5) }}</span>
-
-          <template v-if="task.due_date && showDate">
-            <span
-              v-if="overdue"
-              class="text-[11px] font-medium text-destructive"
-            >Atrasada</span>
-            <span
-              v-else-if="dueToday"
-              class="text-[11px] font-medium text-warning"
-            >Hoje</span>
-            <span
-              v-else-if="dueTomorrow"
-              class="text-[11px] font-medium text-primary"
-            >Amanhã</span>
-            <span
-              v-else
-              class="text-[11px] text-muted-foreground tabular-nums"
-            >{{ dueDateLabel }}</span>
-          </template>
-        </div>
-      </div>
-    </div>
-  </div>
+      <span
+        v-if="when || isTaskRecurring(task)"
+        class="shrink-0 inline-flex items-center gap-1.5 text-[12px] tabular-nums"
+        :class="isTaskOverdue(task) ? 'text-destructive' : 'text-muted-foreground'"
+      >
+        <Repeat v-if="isTaskRecurring(task)" :size="11" class="text-muted-foreground" aria-label="Repete" />
+        {{ when }}
+      </span>
+    </button>
+  </li>
 </template>

@@ -1,8 +1,14 @@
 import { toast as sonnerToast } from 'vue-sonner'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export function useToast() {
-  function success(message: string, description?: string) {
-    sonnerToast.success(message, { description })
+  /** `action`: botão no aviso, ex.: { label: 'Desfazer', onClick } */
+  function success(message: string, description?: string, action?: ToastAction) {
+    sonnerToast.success(message, { description, action })
   }
 
   function error(message: string, description?: string) {

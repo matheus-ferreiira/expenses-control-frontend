@@ -34,7 +34,9 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Sub-navegação do módulo (mobile) | `src/features/finance/components/FinanceSubNav.vue` |
 | Cabeçalho de página | `src/components/shared/PageHeader.vue` (`compact-mobile`) |
 | Cabeçalho de card de lista (título, contador, "Ver") | `src/features/dashboard/components/DashboardCardHeader.vue` |
-| Marcar como feito (bolinha de tarefa ou hábito) | `src/features/dashboard/components/DashboardTick.vue` |
+| Marcar como feito (bolinha de tarefa, subtarefa ou hábito) | `src/features/dashboard/components/DashboardTick.vue` |
+| Campos que abrem no lugar (criar e editar) | `src/features/tasks/components/TaskFieldsCard.vue` |
+| Escolha única em sheet ("Só este" ou "todos") | `src/components/shared/ChoiceSheet.vue` |
 | Container de página | `src/components/shared/AppPageContainer.vue` |
 | Bottom sheet de detalhe | `src/features/finance/components/BalanceDetailSheet.vue`, `TransactionDetailSheet.vue` |
 | Bottom sheet de filtros | sheet "Filtros" dentro de `FinancePage.vue` |
@@ -318,7 +320,13 @@ No estilo escuro (fundo `bg-background`), subir um nível é `bg-card`: caixas i
 
 **"Só este" ou "todos"** (item que se repete): sheet cinza com uma linha `bg-muted` por opção (ícone, título, frase que
 diz o efeito com a data, `ChevronRight`) e "Cancelar" em texto. Tocar na opção já aplica; não há segundo botão de
-confirmar. Ao excluir, os ícones ficam em `destructive`. Ver `EventScopeSheet.vue`.
+confirmar. Ao excluir, os ícones ficam em `destructive`. Use `ChoiceSheet.vue` (exemplos: `EventScopeSheet`, excluir em
+`TaskDetailSheet`).
+
+**Item com muitos campos opcionais** (`TaskFieldsCard.vue`): um card com uma linha por campo (ícone, nome, valor à
+direita, `ChevronDown`); tocar abre o editor ali mesmo, um por vez. Sem valor, o texto diz o que falta ("Sem data") em
+`text-muted-foreground`. Use o mesmo card para criar e para o detalhe. No detalhe, a escolha de um toque já salva e fecha
+a linha; o que precisa de mais de um toque (horário, repetição) tem botão "Salvar".
 
 Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-muted text-foreground`, ação `bg-primary text-primary-foreground` — **sempre verde, qualquer que seja o tipo** (nunca vermelho para despesa: o vermelho é de excluir). Desabilitado com `opacity-40` até o formulário estar válido.
 
@@ -333,7 +341,10 @@ Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-
 - **Carregando:** `Skeleton` no lugar de cada valor (não um spinner na tela toda). Cards que dependem de dados ficam ocultos até carregar (`v-if="!store.loading && …"`).
 - **Vazio:** ícone em `w-12 h-12 rounded-2xl bg-muted`, título `text-[15px] font-semibold`, frase `text-[13px] text-muted-foreground`, ação opcional. O texto muda com o contexto (filtro ativo, mês passado, mês atual).
 - **Erro:** mesmo formato do vazio com `AlertCircle text-destructive` e "Tentar novamente". Um card que falha não derruba os outros.
-- **Ação concluída:** toast curto (`useToast`), recarregar só o que mudou e destacar o item novo.
+- **Ação concluída:** toast curto (`useToast`), recarregar só o que mudou e destacar o item novo. O aviso é um card com
+  o ícone colorido; no celular fica no topo (embaixo há a barra, os botões dos sheets e o teclado), no desktop no canto
+  inferior direito. Ação que tira um item da tela com um toque (concluir) leva "Desfazer":
+  `toast.success(título, detalhe, { label: 'Desfazer', onClick })`.
 - **Foco:** `focus-visible:ring-2 focus-visible:ring-primary`. Toggles usam `aria-pressed`, grupos `role="group"` + `aria-label`, botões só com ícone têm `aria-label`.
 
 ---
@@ -371,7 +382,11 @@ Hábitos (se ligado) → A pagar (7 dias) → Finanças. No desktop, o dia fica 
 esquerda (`border-l-2`) ou na bolinha, nunca fundo colorido. No celular, o mês mostra bolinhas e os eventos do dia
 escolhido ficam num card abaixo; no desktop, Semana e Mês ocupam a altura da tela.
 
-Os outros módulos (Tarefas, Hábitos, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
+**Tarefas** (`TasksPage.vue`) no padrão desde 2026-12-17. No celular: lista escolhida e "Nova tarefa" → resumo do dia →
+abas → grupos por prazo, um card por grupo. No desktop, o card Listas fica sob o resumo. A linha segue a da Hoje: bolinha,
+título, urgência e lista, e quando à direita (vermelho só se atrasada).
+
+Os outros módulos (Hábitos, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 
 Atualize esta tabela no commit que trouxer uma tela para o padrão.
 

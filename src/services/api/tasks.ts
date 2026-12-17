@@ -4,7 +4,7 @@ import type { ApiResponse, PaginatedResponse } from '@/types/api'
 import type {
   Task,
   Subtask,
-  TaskLabel,
+  TaskDeleteScope,
   RecurrenceHistory,
   CreateTaskPayload,
   UpdateTaskPayload,
@@ -27,16 +27,18 @@ export const tasksApi = {
   update: (id: string, payload: UpdateTaskPayload) =>
     client.put<ApiResponse<Task>>(API_ENDPOINTS.TASKS.DETAIL(id), payload).then(unwrap),
 
-  delete: (id: string) =>
-    client.delete<ApiResponse<null>>(API_ENDPOINTS.TASKS.DETAIL(id)).then(unwrap),
+  delete: (id: string, scope: TaskDeleteScope = 'occurrence') =>
+    client.delete<ApiResponse<null>>(API_ENDPOINTS.TASKS.DETAIL(id), { params: { scope } }).then(unwrap),
 
   /** Conclui: grava a hora da conclusão, fecha as subtarefas e gera a próxima ocorrência da rotina. */
   complete: (id: string) =>
     client.patch<ApiResponse<Task>>(API_ENDPOINTS.TASKS.COMPLETE(id)).then(unwrap),
 
   /** Reabre uma concluída (volta para pendente e sai das concluídas dos relatórios). */
-  reopen: (id: string) =>
-    client.patch<ApiResponse<Task>>(API_ENDPOINTS.TASKS.REOPEN(id)).then(unwrap),
+  reopen: (id: string, subtaskIds: string[] = []) =>
+    client
+      .patch<ApiResponse<Task>>(API_ENDPOINTS.TASKS.REOPEN(id), { subtask_ids: subtaskIds })
+      .then(unwrap),
 
   archive: (id: string) =>
     client.patch<ApiResponse<Task>>(API_ENDPOINTS.TASKS.ARCHIVE(id)).then(unwrap),
@@ -61,19 +63,6 @@ export const tasksApi = {
     delete: (taskId: string, id: string) =>
       client
         .delete<ApiResponse<null>>(API_ENDPOINTS.TASKS.SUBTASK_DETAIL(taskId, id))
-        .then(unwrap),
-  },
-
-  labels: {
-    list: () =>
-      client.get<ApiResponse<TaskLabel[]>>(API_ENDPOINTS.TASKS.LABELS).then(unwrap),
-
-    create: (payload: Omit<TaskLabel, 'id'>) =>
-      client.post<ApiResponse<TaskLabel>>(API_ENDPOINTS.TASKS.LABELS, payload).then(unwrap),
-
-    delete: (id: string) =>
-      client
-        .delete<ApiResponse<null>>(API_ENDPOINTS.TASKS.LABEL_DETAIL(id))
         .then(unwrap),
   },
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { Repeat } from 'lucide-vue-next'
 import DashboardCardHeader from './DashboardCardHeader.vue'
 import DashboardTick from './DashboardTick.vue'
@@ -58,7 +58,10 @@ function detail(task: DashboardTask): string {
           @toggle="emit('toggle', task)"
         />
 
-        <div class="min-w-0 flex-1">
+        <RouterLink
+          :to="{ name: ROUTES.TASKS, query: { task: task.id } }"
+          class="min-w-0 flex-1 hover:opacity-80 transition-opacity"
+        >
           <p
             class="text-[14px] font-medium truncate"
             :class="task.is_done ? 'line-through text-muted-foreground' : 'text-foreground'"
@@ -73,7 +76,7 @@ function detail(task: DashboardTask): string {
             <Repeat v-if="task.is_recurring" :size="11" class="shrink-0 text-muted-foreground" aria-label="Repete" />
             <span class="truncate">{{ detail(task) }}</span>
           </p>
-        </div>
+        </RouterLink>
 
         <button
           v-if="!task.is_done"

@@ -18,6 +18,7 @@ export { default as LoadingState } from './LoadingState.vue'
 
 // Dialogs
 export { default as ConfirmDialog } from './ConfirmDialog.vue'
+export { default as ChoiceSheet } from './ChoiceSheet.vue'
 
 // Data
 export { default as AppTable } from './AppTable.vue'

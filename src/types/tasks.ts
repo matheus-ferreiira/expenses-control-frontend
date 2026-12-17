@@ -90,19 +90,21 @@ export interface RecurrenceHistory {
   recent_completions: RecurrenceHistoryEntry[]
 }
 
-export interface CreateTaskPayload {
+/** Campos da tarefa além de título e anotações: os mesmos ao criar e ao editar (TaskFieldsCard) */
+export interface TaskFields {
+  due_date: string | null
+  due_time: string | null
+  recurrence_type: RecurrenceType
+  recurrence_config: Record<string, unknown> | null
+  task_list_id: string | null
+  priority: TaskPriority
+  estimated_minutes: number | null
+}
+
+export interface CreateTaskPayload extends Partial<TaskFields> {
   title: string
-  description?: string
+  description?: string | null
   status?: TaskStatus
-  priority?: TaskPriority
-  due_date?: string
-  due_time?: string
-  label_ids?: string[]
-  tag_ids?: string[]
-  task_list_id?: string | null
-  estimated_minutes?: number | null
-  recurrence_type?: RecurrenceType
-  recurrence_config?: Record<string, unknown>
 }
 
 /**
@@ -110,20 +112,14 @@ export interface CreateTaskPayload {
  * lista, estimativa, regra de repetição); `undefined` some do JSON e o backend mantém o valor.
  * Concluir/reabrir usam tasksApi.complete/reopen (o PUT com status também funciona).
  */
-export interface UpdateTaskPayload {
+export interface UpdateTaskPayload extends Partial<TaskFields> {
   title?: string
   description?: string | null
   status?: TaskStatus
-  priority?: TaskPriority
-  due_date?: string | null
-  due_time?: string | null
-  label_ids?: string[]
-  tag_ids?: string[]
-  task_list_id?: string | null
-  estimated_minutes?: number | null
-  recurrence_type?: RecurrenceType
-  recurrence_config?: Record<string, unknown> | null
 }
+
+/** Excluir uma tarefa que se repete: só este dia ou a rotina inteira (o que já foi feito fica) */
+export type TaskDeleteScope = 'occurrence' | 'series'
 
 export interface UpdateSubtaskPayload {
   title?: string

@@ -161,6 +161,21 @@ escolhido, `CalendarMonthCompact`) no celular.
 - O store guarda períodos já buscados e refaz a busca depois de cada mudança; não alterar a lista na mão.
 - `/calendar?event=<id da ocorrência>` abre o evento (usado pela Hoje).
 
+### Tarefas (`/tasks`)
+
+`pages/tasks/TasksPage.vue` + `features/tasks/`. Aba (`?view=`) e lista (`?list=<id>` ou `none`) ficam na URL;
+`/tasks?task=<id>` abre a tarefa (usado pela Hoje).
+
+- O store carrega **todas** as tarefas em aberto (página a página) e só as 100 concluídas mais recentes + as de hoje.
+  O que cada aba mostra e os grupos saem de `tasksInView`/`groupTasks` (`utils/taskHelpers.ts`), também para os contadores.
+- `TaskFieldsCard` edita data, horário, repetição, lista, prioridade e tempo: é o mesmo cartão em `TaskCreateSheet` e em
+  `TaskDetailSheet` (lá com `autosave`). Campo novo da tarefa entra nele.
+- Limpar um campo é mandar `null`; `undefined` some do JSON e o backend mantém o valor antigo.
+- Concluir e reabrir só por `store.completeTask`/`reopenTask`/`toggleComplete`. O "Desfazer" do aviso reabre também as
+  subtarefas que a conclusão fechou (`reopenTask(id, subtaskIds)`).
+- Excluir tarefa que se repete pergunta "Só esta" ou "Toda a rotina". A regra de repetição vale para a rotina inteira.
+- Só **listas** agrupam tarefas (`TaskListsPanel`). Labels e tags existem na API, mas não aparecem na interface.
+
 ## Path Aliases
 
 ```typescript

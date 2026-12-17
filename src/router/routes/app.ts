@@ -32,7 +32,7 @@ export const appRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'tasks/:id',
-        redirect: { name: ROUTES.TASKS },
+        redirect: (to) => ({ name: ROUTES.TASKS, query: { task: String(to.params.id) } }),
       },
       {
         path: 'habits',

@@ -1,78 +1,49 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useTaskStore } from '@/stores/tasks'
-import { isTaskOverdue } from '@/features/tasks/utils/taskHelpers'
-import type { TaskViewId } from '@/features/tasks/types'
+import type { Task } from '@/types/tasks'
+import { isTaskOpen, tasksInView, type TaskViewId } from '../utils/taskHelpers'
 
+/** Abas da tela. O número é o que falta fazer em cada uma, já com o filtro de lista. */
 const props = defineProps<{
-  selectedView: TaskViewId
+  modelValue: TaskViewId
+  tasks: Task[]
 }>()
 
-const emit = defineEmits<{
-  'update:selectedView': [view: TaskViewId]
-}>()
+const emit = defineEmits<{ 'update:modelValue': [view: TaskViewId] }>()
 
-const store = useTaskStore()
+const VIEWS: { id: TaskViewId; label: string }[] = [
+  { id: 'all', label: 'Todas' },
+  { id: 'today', label: 'Hoje' },
+  { id: 'upcoming', label: 'Próximas' },
+  { id: 'overdue', label: 'Atrasadas' },
+  { id: 'completed', label: 'Concluídas' },
+]
 
-function todayStr() {
-  return new Date().toLocaleDateString('en-CA')
-}
-function addDaysStr(n: number) {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return d.toLocaleDateString('en-CA')
-}
+const tabs = computed(() =>
+  VIEWS.map((view) => ({ ...view, count: tasksInView(props.tasks, view.id).filter(isTaskOpen).length })),
+)
 
-const counts = computed(() => {
-  const tasks = store.tasks
-  const today = todayStr()
-  const nextWeek = addDaysStr(7)
-  return {
-    all:       tasks.filter((t) => t.status !== 'cancelled' && t.status !== 'completed').length,
-    today:     tasks.filter((t) => t.due_date === today && t.status !== 'completed' && t.status !== 'cancelled').length,
-    upcoming:  tasks.filter((t) => t.due_date && t.due_date > today && t.due_date <= nextWeek && t.status !== 'completed' && t.status !== 'cancelled').length,
-    overdue:   tasks.filter((t) => isTaskOverdue(t)).length,
-    completed: tasks.filter((t) => t.status === 'completed').length,
-  }
-})
-
-const tabs = computed(() => [
-  { id: 'all' as TaskViewId,       label: 'Todas',      count: counts.value.all,       danger: false },
-  { id: 'today' as TaskViewId,     label: 'Hoje',       count: counts.value.today,     danger: false },
-  { id: 'upcoming' as TaskViewId,  label: 'Próximas',   count: counts.value.upcoming,  danger: false },
-  { id: 'overdue' as TaskViewId,   label: 'Atrasadas',  count: counts.value.overdue,   danger: true  },
-  { id: 'completed' as TaskViewId, label: 'Concluídas', count: counts.value.completed, danger: false },
-])
-
-function isActive(id: TaskViewId): boolean {
-  if (props.selectedView === id) return true
-  if (id === 'all' && !['today', 'upcoming', 'overdue', 'completed', 'no-date'].includes(props.selectedView)) return true
-  return false
-}
-
-function tabClass(tab: { id: TaskViewId; danger: boolean; count: number }): string {
-  if (isActive(tab.id)) return 'bg-primary text-primary-foreground'
-  if (tab.danger && tab.count > 0) return 'bg-muted text-destructive hover:text-destructive'
+function tabClass(tab: { id: TaskViewId; count: number }): string {
+  if (props.modelValue === tab.id) return 'bg-primary text-primary-foreground'
+  if (tab.id === 'overdue' && tab.count > 0) return 'bg-muted text-destructive'
   return 'bg-muted text-muted-foreground hover:text-foreground'
 }
 </script>
 
 <template>
-  <div class="-mx-4 px-4 md:-mx-6 md:px-6 mb-4 overflow-x-auto scrollbar-none scroll-fade-x">
-    <div class="flex items-center gap-1.5 w-max py-0.5">
+  <div class="-mx-4 px-4 md:-mx-6 md:px-6 lg:-mx-4 lg:px-4 mb-3 overflow-x-auto scrollbar-none scroll-fade-x">
+    <div class="flex items-center gap-1.5 w-max py-0.5" role="group" aria-label="Mostrar">
       <button
         v-for="tab in tabs"
         :key="tab.id"
         type="button"
-        class="flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors duration-150 shrink-0"
+        :aria-pressed="modelValue === tab.id"
+        class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors shrink-0"
         :class="tabClass(tab)"
-        @click="emit('update:selectedView', tab.id)"
+        @click="emit('update:modelValue', tab.id)"
       >
         {{ tab.label }}
-        <span
-          v-if="tab.count > 0"
-          class="text-[11px] tabular-nums font-semibold"
-        >{{ tab.count }}</span>
+        <span v-if="tab.count > 0" class="text-[11px] tabular-nums font-semibold">{{ tab.count }}</span>
       </button>
     </div>
   </div>

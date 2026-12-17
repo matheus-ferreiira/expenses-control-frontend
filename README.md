@@ -103,7 +103,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | | `/finance/goals` | Metas financeiras |
 | | `/finance/categories` | Categorias |
 | | `/finance/reports`, `/finance/reports/yearly` | Relatório mensal e anual |
-| Tarefas | `/tasks` | Listas, tags, subtarefas, recorrência |
+| Tarefas | `/tasks` | Abas por prazo (todas, hoje, próximas, atrasadas, concluídas), filtro por lista, rotinas que se repetem (com histórico) e subtarefas; tudo se edita no detalhe |
 | Hábitos | `/habits`, `/habits/:id` | Tracking, streaks e heatmap |
 | Agenda | `/calendar` | Eventos por semana, mês ou lista; eventos que se repetem, mudando ou excluindo só um dia ou toda a série; arrastar para outro dia (desktop) |
 | Relatórios | `/reports` | Produtividade e comparativos |
