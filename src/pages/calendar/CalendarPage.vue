@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/shared'
 import { useToast } from '@/composables/useToast'
 import { useCalendarNav } from '@/features/calendar/composables/useCalendarNav'
 import { useCalendarGrid } from '@/features/calendar/composables/useCalendarGrid'
+import { useUserTimeZone } from '@/features/calendar/composables/useUserTimeZone'
 import { useCalendarStore } from '@/stores/calendar'
 import CalendarMonthHeader from '@/features/calendar/components/CalendarMonthHeader.vue'
 import CalendarMonthGrid from '@/features/calendar/components/CalendarMonthGrid.vue'
@@ -35,7 +36,12 @@ const isCurrentPeriod = computed(() => {
   )
 })
 
-const { weeks } = useCalendarGrid(nav.currentYear, nav.currentMonth, computed(() => store.events))
+const { weeks } = useCalendarGrid(
+  nav.currentYear,
+  nav.currentMonth,
+  computed(() => store.events),
+  useUserTimeZone(),
+)
 
 async function loadCurrentPeriod() {
   await store.fetchForMonth(nav.currentYear.value, nav.currentMonth.value)

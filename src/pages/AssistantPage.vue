@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { MessageCircle, Plus, Send, LoaderCircle } from 'lucide-vue-next'
 import { AppPageContainer, PageHeader } from '@/components/shared'
@@ -9,6 +10,7 @@ import type { AssistantConversation, AssistantMessage } from '@/types/assistant'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const route = useRoute()
 const configured = ref<boolean | null>(null)
 const loading = ref(true)
 const busy = ref(false)
@@ -62,9 +64,11 @@ async function initialize() {
   try {
     configured.value = (await assistantApi.status()).configured
     await list()
-    if (selected.value) selected.value = await assistantApi.get(selected.value.id)
-    else if (conversations.value[0])
-      selected.value = await assistantApi.get(conversations.value[0].id)
+    // ?conversation= comes from "Abrir conversa" on Hoje's assistant card
+    const linked = route.query.conversation
+    const id =
+      selected.value?.id ?? (typeof linked === 'string' ? linked : conversations.value[0]?.id)
+    if (id) selected.value = await assistantApi.get(id)
   } catch (cause) {
     report(cause)
   } finally {
@@ -143,15 +147,15 @@ async function send() {
   }
 }
 
-async function decide(message: AssistantMessage, approve: boolean) {
+/** `picked`: indexes the user left checked; without them the server applies the whole proposal */
+async function decide(message: AssistantMessage, approve: boolean, picked?: number[]) {
   if (!selected.value || disabled.value) return
   busy.value = true
   error.value = ''
   try {
-    const result = await (approve ? assistantApi.approve : assistantApi.reject)(
-      selected.value.id,
-      message.id,
-    )
+    const result = approve
+      ? await assistantApi.approve(selected.value.id, message.id, picked)
+      : await assistantApi.reject(selected.value.id, message.id)
     selected.value.messages = selected.value.messages?.map((item) =>
       item.id === result.id ? result : item,
     )
@@ -320,7 +324,7 @@ onMounted(initialize)
               v-if="message.actions?.length"
               :message="message"
               :busy="disabled"
-              @approve="decide(message, true)"
+              @approve="decide(message, true, $event)"
               @reject="decide(message, false)"
             />
           </article>

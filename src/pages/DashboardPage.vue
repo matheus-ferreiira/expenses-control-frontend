@@ -1,116 +1,162 @@
 <script setup lang="ts">
-import { onMounted, computed } from 'vue'
+import { computed, ref } from 'vue'
+import { AlertCircle, AlertTriangle, ListTodo } from 'lucide-vue-next'
 import { AppPageContainer } from '@/components/shared'
-import DashboardFinanceCard from '@/features/dashboard/components/DashboardFinanceCard.vue'
-import TodayTasksCard from '@/features/dashboard/components/TodayTasksCard.vue'
-import HabitsOverviewCard from '@/features/dashboard/components/HabitsOverviewCard.vue'
-import DashboardTransactionsCard from '@/features/dashboard/components/DashboardTransactionsCard.vue'
-import DashboardCalendarCard from '@/features/dashboard/components/DashboardCalendarCard.vue'
+import AssistantQuickPanel from '@/features/assistant/components/AssistantQuickPanel.vue'
 import DashboardBillsCard from '@/features/dashboard/components/DashboardBillsCard.vue'
-import DashboardConsistencyCard from '@/features/dashboard/components/DashboardConsistencyCard.vue'
-import DashboardGoalsProgressCard from '@/features/dashboard/components/DashboardGoalsProgressCard.vue'
+import DashboardFinanceCard from '@/features/dashboard/components/DashboardFinanceCard.vue'
+import DashboardHabitsCard from '@/features/dashboard/components/DashboardHabitsCard.vue'
+import DashboardNowCard from '@/features/dashboard/components/DashboardNowCard.vue'
+import DashboardTaskListCard from '@/features/dashboard/components/DashboardTaskListCard.vue'
+import DashboardTimelineCard from '@/features/dashboard/components/DashboardTimelineCard.vue'
 import { useDashboard } from '@/features/dashboard/composables/useDashboard'
-import { useToast } from '@/composables/useToast'
-import { useFinanceStore } from '@/stores/finance'
-import { formatDate } from '@/utils/date'
+import { longDateTitle } from '@/features/dashboard/utils/labels'
+import { useAuthStore } from '@/stores/auth'
+import { toISODate } from '@/utils/date'
 
-const dashboard = useDashboard()
-const toast = useToast()
-const financeStore = useFinanceStore()
-const activeGoals = computed(() => financeStore.goals.filter((g) => g.status === 'active'))
+const auth = useAuthStore()
+const {
+  data,
+  loading,
+  error,
+  busyIds,
+  firstName,
+  greeting,
+  load,
+  toggleTask,
+  moveToTomorrow,
+  toggleHabit,
+} = useDashboard()
 
-const todayRaw = formatDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' })
-const today = todayRaw.charAt(0).toUpperCase() + todayRaw.slice(1)
-// "Boa tarde": the class `capitalize` used to turn it into "Boa Tarde"
-const greeting = computed(() => dashboard.greeting())
-const greetingContext = computed(() => dashboard.greetingContext())
-const userName = computed(() => dashboard.userName.value)
+const today = computed(() => data.value?.date.today ?? toISODate(new Date()))
+const title = computed(() => longDateTitle(today.value))
 
-async function handleToggleTask(id: string) {
-  try {
-    await dashboard.taskStore.toggleComplete(id)
-  } catch {
-    toast.error('Erro ao atualizar tarefa')
-  }
-}
-
-async function handleLogHabit(id: string) {
-  try {
-    await dashboard.habitStore.optimisticLog(id)
-  } catch {
-    toast.error('Erro ao registrar hábito')
-  }
-}
-
-onMounted(async () => {
-  try {
-    await Promise.all([dashboard.load(), financeStore.fetchGoals()])
-  } catch {
-    toast.error('Erro ao carregar dashboard')
-  }
+const counts = computed(() => data.value?.tasks.counts)
+const greetingText = computed(() => {
+  const hello = firstName.value ? `${greeting.value}, ${firstName.value}.` : `${greeting.value}.`
+  if (!counts.value?.today) return hello
+  const { today: total, today_done: done } = counts.value
+  if (done === total) return `${hello} Tudo o que era para hoje está feito.`
+  return `${hello} Tarefas de hoje: ${done} de ${total}.`
 })
+
+const calendarOn = computed(() => auth.moduleEnabled('calendar'))
+const showTimeline = computed(() => calendarOn.value || auth.moduleEnabled('tasks'))
+
+const overdue = computed(() => data.value?.tasks.overdue ?? [])
+const untimed = computed(() => data.value?.tasks.today_without_time ?? [])
+const untimedCount = computed(
+  () => `${untimed.value.filter((t) => t.is_done).length}/${untimed.value.length}`,
+)
+
+const overdueCard = ref<HTMLElement | null>(null)
+function showOverdue() {
+  overdueCard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 </script>
 
 <template>
   <AppPageContainer>
-    <!-- Header: the date is the title; solid text colours (the label used to be translucent) -->
+    <!-- The date is the title; on mobile the top bar already says "Hoje" -->
     <div class="mb-5">
-      <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5 select-none">Hoje</p>
-      <h1 class="text-[22px] font-semibold text-foreground tracking-tight leading-tight">{{ today }}</h1>
-      <p class="mt-0.5 text-[13px] text-muted-foreground">
-        {{ greeting }}, {{ userName || 'olá' }}. {{ greetingContext }}
+      <p
+        class="hidden lg:block text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5 select-none"
+      >
+        Hoje
       </p>
+      <h1 class="text-[22px] font-semibold text-foreground tracking-tight leading-tight">
+        {{ title }}
+      </h1>
+      <p class="mt-0.5 text-[13px] text-muted-foreground">{{ greetingText }}</p>
     </div>
 
-    <!-- Visão Geral grid: summary cards on the left, the day's lists on the right -->
-    <div class="lg:grid lg:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[440px_minmax(0,1fr)] lg:gap-5 xl:gap-6 lg:items-start">
-      <div class="space-y-3 mb-3 lg:mb-0">
-        <DashboardFinanceCard
-          :available="dashboard.totalBalance.value"
-          :reserve="dashboard.reserveBalance.value"
-          :month-income="dashboard.monthIncome.value"
-          :month-expenses="dashboard.monthExpenses.value"
-          :loading="dashboard.loading.value"
+    <!--
+      Visão Geral grid, in three groups so the mobile order (and the tab order) is: now + assistant,
+      the day, money. On desktop the day goes to the right column and the other two stack on the left.
+    -->
+    <div
+      class="grid grid-cols-1 gap-3 lg:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[440px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-5 xl:gap-x-6 lg:items-start"
+    >
+      <div class="min-w-0 space-y-3">
+        <div v-if="error" class="bg-card rounded-lg p-4 flex items-start gap-3" role="alert">
+          <AlertCircle :size="16" class="text-destructive shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <p class="text-[14px] font-medium">Não deu para carregar o seu dia</p>
+            <button
+              type="button"
+              class="mt-1 h-8 text-[12px] font-medium text-primary"
+              @click="load()"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+        <DashboardNowCard
+          v-else
+          :next="data?.agenda.next ?? null"
+          :now="data?.date.now ?? null"
+          :overdue-count="counts?.overdue ?? 0"
+          :bank-review="data?.bank_review ?? null"
+          :loading="loading"
+          @show-overdue="showOverdue"
         />
 
-        <DashboardBillsCard
-          :bills="dashboard.upcomingBills.value"
-          :loading="dashboard.loading.value"
+        <!-- Approving a proposal changes tasks and events: reload the day -->
+        <AssistantQuickPanel :date="data?.date.today" @applied="load({ silent: true })" />
+      </div>
+
+      <div
+        v-if="!error"
+        class="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:row-span-2"
+      >
+        <DashboardTimelineCard
+          v-if="showTimeline"
+          :items="data?.agenda.items ?? []"
+          :next="data?.agenda.next ?? null"
+          :busy-ids="busyIds"
+          :loading="loading"
+          :calendar-link="calendarOn"
+          @toggle="toggleTask"
         />
 
-        <DashboardGoalsProgressCard
-          :goals="activeGoals"
-          :loading="dashboard.loading.value"
+        <div v-if="overdue.length" ref="overdueCard" class="scroll-mt-3">
+          <DashboardTaskListCard
+            title="Atrasadas"
+            :icon="AlertTriangle"
+            :tasks="overdue"
+            :count="String(counts?.overdue ?? overdue.length)"
+            :hidden-count="(counts?.overdue ?? 0) - overdue.length"
+            :today="today"
+            :busy-ids="busyIds"
+            overdue
+            @toggle="toggleTask"
+            @tomorrow="moveToTomorrow"
+          />
+        </div>
+
+        <DashboardTaskListCard
+          v-if="untimed.length"
+          title="Sem horário"
+          :icon="ListTodo"
+          :tasks="untimed"
+          :count="untimedCount"
+          :today="today"
+          :busy-ids="busyIds"
+          @toggle="toggleTask"
+          @tomorrow="moveToTomorrow"
+        />
+
+        <DashboardHabitsCard
+          v-if="data?.habits"
+          :habits="data.habits"
+          :busy-ids="busyIds"
+          @toggle="toggleHabit"
         />
       </div>
 
-      <div class="space-y-3">
-        <TodayTasksCard
-          :tasks="dashboard.todayTasks.value"
-          :loading="dashboard.loading.value"
-          @toggle="handleToggleTask"
-        />
-
-        <DashboardCalendarCard
-          :events="dashboard.todayEvents.value"
-          :loading="dashboard.loading.value"
-        />
-
-        <HabitsOverviewCard
-          :habits="dashboard.activeHabits.value"
-          :loading="dashboard.loading.value"
-          @log="handleLogHabit"
-        />
-
-        <DashboardConsistencyCard
-          :habits="dashboard.activeHabits.value"
-          :loading="dashboard.loading.value"
-        />
-
-        <DashboardTransactionsCard
-          :transactions="dashboard.recentTransactions.value"
-          :loading="dashboard.loading.value"
-        />
+      <div v-if="!error" class="min-w-0 space-y-3 lg:col-start-1 lg:row-start-2">
+        <DashboardBillsCard :bills="data?.bills ?? null" :loading="loading" />
+        <DashboardFinanceCard :finance="data?.finance ?? null" :loading="loading" />
       </div>
     </div>
   </AppPageContainer>

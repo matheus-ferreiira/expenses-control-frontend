@@ -88,13 +88,14 @@ function setup(configured = true) {
     'POST',
     '**/api/v1/assistant/conversations/conversation-1/messages/proposal-1/approve',
     (req) => {
-      expect(req.body).to.deep.equal({ confirmed: true })
+      // Only the index of the item left checked goes to the server, never the action itself
+      expect(req.body).to.deep.equal({ confirmed: true, selected: [0] })
       const applied: AssistantMessage = {
         ...proposal(),
         status: 'applied',
         results: [
-          { entity: 'task', operation: 'create', id: 'created-task' },
-          { entity: 'habit', operation: 'create', id: 'created-habit' },
+          { index: 0, entity: 'task', operation: 'create', id: 'created-task', status: 'applied' },
+          { index: 1, entity: 'habit', operation: 'create', id: null, status: 'skipped' },
         ],
       }
       conversation.messages = conversation.messages?.map((item) =>
@@ -121,13 +122,16 @@ describe('Assistente de rotina', { defaultCommandTimeout: 20000 }, () => {
     cy.contains('Seg, Qua, Sex').should('be.visible')
     cy.get('@approve.all').should('have.length', 0)
     cy.screenshot('assistant-desktop-proposal')
-    cy.contains('button', 'Aprovar e aplicar').click()
+    cy.get('[role="checkbox"], input[type="checkbox"]').eq(1).click({ force: true })
+    cy.contains('1 de 2 selecionadas').should('be.visible')
+    cy.contains('button', 'Aprovar selecionadas').click()
     cy.wait('@approve')
-    cy.contains('Plano aplicado').should('be.visible')
+    cy.contains('Aplicado em parte · 1 de 2').should('be.visible')
+    cy.contains('Ficou de fora').should('be.visible')
     cy.contains('a', 'Ver tarefas').should('have.attr', 'href', '/tasks')
-    cy.contains('button', 'Aprovar e aplicar').should('not.exist')
+    cy.contains('button', 'Aprovar selecionadas').should('not.exist')
     cy.reload()
-    cy.contains('Plano aplicado').should('be.visible')
+    cy.contains('Aplicado em parte · 1 de 2').should('be.visible')
   })
 
   it('keeps a failed message and reuses the same request ID on retry', () => {

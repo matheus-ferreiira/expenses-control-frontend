@@ -3,9 +3,10 @@
 ## Assistente de rotina
 
 `/assistant` → `pages/AssistantPage.vue`, propostas em `features/assistant/components/AssistantProposal.vue`.
+Versão compacta para outras telas: `AssistantQuickPanel.vue` (usada na Hoje), que continua a conversa do dia.
 API: `services/api/assistant.ts`; tipos: `types/assistant.ts`. Renderizar texto do modelo sem HTML.
-Mostrar alterações/valores anteriores antes de **Aprovar e aplicar**. O cliente envia confirmação,
-nunca ações. Reenvios preservam `request_id`; botões bloqueados durante solicitações.
+Mostrar alterações/valores anteriores antes de **Aprovar selecionadas**. O cliente envia a confirmação e
+os índices marcados, nunca ações. Reenvios preservam `request_id`; botões bloqueados durante solicitações.
 A chave da OpenAI é exclusiva do backend. Sem chave, mostrar ativação pendente.
 
 SPA + PWA do VaultOS: finanças pessoais (módulo principal), tarefas, hábitos, agenda, notas,
@@ -133,6 +134,18 @@ Conceitos usados nas telas:
   **A lançar** com sugestão e só entra no app quando o usuário aprova (card "Do banco" na Visão Geral). O widget
   (`pluggy-connect-sdk`, carregado sob demanda em `usePluggyConnect.ts`) recebe só um connect token do
   backend; credenciais da Pluggy nunca vão para o frontend. Guia: `../expenses-control-backend/docs/BANK_SYNC.md`.
+
+### Hoje (`/dashboard`)
+
+`pages/DashboardPage.vue` + `features/dashboard/`. A tela inteira vem de **uma** chamada, `GET /dashboard`
+(`types/dashboard.ts`): datas, contagens, próximo item e valores já calculados no fuso do usuário. Não montar
+nada no navegador a partir de outras listas.
+
+- `useDashboard`: ações rápidas (concluir/reabrir, "Amanhã", hábito) chamam a API do módulo e recarregam o dia
+  sem piscar; também recarrega ao voltar para o app e quando algo é criado pelo "+" global.
+- `AssistantQuickPanel` (de `features/assistant`) fica na tela; aprovar uma proposta recarrega o dia.
+  "Abrir conversa" leva a `/assistant?conversation=<id>`.
+- Módulo oculto em Configurações não aparece: o backend já omite os dados (`habits: null`, tarefas e eventos vazios).
 
 ## Path Aliases
 

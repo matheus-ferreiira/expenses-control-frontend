@@ -93,7 +93,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | Módulo | Rota | Descrição |
 |--------|------|-----------|
 | Auth | `/login`, `/forgot-password`, `/reset-password` | Autenticação (e-mail/senha e Google). Cadastro fechado no backend; `/register` mostra o aviso |
-| Hoje (Dashboard) | `/dashboard` | Resumo do dia: finanças (saldo, guardado, mês), contas a vencer, metas, tarefas, agenda, hábitos e transações recentes |
+| Hoje (Dashboard) | `/dashboard` | O dia pronto pelo backend: o que vem agora, assistente, agenda de hoje, tarefas atrasadas e sem horário (concluir, passar para amanhã), hábitos (se o módulo estiver ligado), contas a pagar em 7 dias e resumo de finanças |
 | **Finanças** | `/finance` | **Visão Geral** (mês, saldo, a confirmar, cartões, categorias, transações) |
 | | `/finance/accounts` | Contas (disponível e guardado, conferência de saldo) |
 | | `/finance/cards` | Cartões, faturas e limite |

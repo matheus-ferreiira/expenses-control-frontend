@@ -25,13 +25,11 @@ const untilLabel = computed(() =>
   props.bills ? formatDate(props.bills.until, { day: '2-digit', month: 'short' }) : '',
 )
 
-function title(bill: DashboardBill): string {
-  return bill.kind === 'card_statement' && bill.cycle ? `${bill.title} · ${cycleLabel(bill.cycle)}` : bill.title
-}
-
+/** When it is due, then the statement's month or the account it leaves from */
 function detail(bill: DashboardBill): string {
   const due = billDueLabel(bill.days_until, bill.due_on)
-  return bill.account_name ? `${due} · ${bill.account_name}` : due
+  const origin = bill.cycle ? cycleLabel(bill.cycle) : bill.account_name
+  return origin ? `${due} · ${origin}` : due
 }
 
 function open(bill: DashboardBill): void {
@@ -90,7 +88,7 @@ function open(bill: DashboardBill): void {
               <Receipt v-else :size="15" class="text-muted-foreground" aria-hidden="true" />
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-[14px] font-medium truncate">{{ title(bill) }}</span>
+              <span class="block text-[14px] font-medium truncate">{{ bill.title }}</span>
               <span class="block text-[12px] truncate" :class="bill.overdue ? 'text-destructive' : 'text-muted-foreground'">
                 {{ detail(bill) }}
               </span>

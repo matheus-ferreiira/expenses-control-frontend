@@ -1,3 +1,4 @@
+import type { HabitStreakUnit } from './habits'
 import type { TaskPriority, TaskStatus } from './tasks'
 
 /** GET /api/v1/dashboard — the "Hoje" screen, computed by the backend in the user's timezone. */
@@ -137,6 +138,8 @@ export interface DashboardHabit {
   icon: string | null
   done_today: boolean
   current_streak: number
+  /** What the streak counts, by the habit's schedule */
+  streak_unit: HabitStreakUnit
 }
 
 export interface DashboardHabits {

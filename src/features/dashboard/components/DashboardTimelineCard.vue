@@ -7,13 +7,15 @@ import { ROUTES } from '@/constants/routes'
 import { eventColor } from '../utils/labels'
 import type { DashboardAgenda, DashboardAgendaItem } from '@/types/dashboard'
 
-/** "Hoje": the day's events and tasks with a time, in order. Ticking a task completes it. */
+/** "Agenda de hoje": the day's events and tasks with a time, in order. Ticking a task completes it. */
 const props = defineProps<{
   items: DashboardAgendaItem[]
   /** What is happening now or comes next (from the backend) */
   next: DashboardAgenda['next'] | null
   busyIds: Set<string>
   loading?: boolean
+  /** Link to the calendar (off while the Agenda module is hidden) */
+  calendarLink?: boolean
 }>()
 
 function isNext(item: DashboardAgendaItem): boolean {
@@ -41,11 +43,10 @@ function detail(item: DashboardAgendaItem): string {
 <template>
   <div class="bg-card rounded-lg overflow-hidden">
     <DashboardCardHeader
-      title="Hoje"
+      title="Agenda de hoje"
       :icon="CalendarClock"
       :count="!loading && items.length ? `${items.length} ${items.length === 1 ? 'item' : 'itens'}` : null"
-      action-label="Agenda"
-      :to="ROUTES.CALENDAR"
+      :to="calendarLink ? ROUTES.CALENDAR : undefined"
     />
 
     <div v-if="loading" class="divide-y divide-border">

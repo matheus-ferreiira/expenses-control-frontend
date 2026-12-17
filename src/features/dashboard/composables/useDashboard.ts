@@ -1,7 +1,9 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dashboardApi } from '@/services/api/dashboard'
 import { habitsApi } from '@/services/api/habits'
 import { useAuthStore } from '@/stores/auth'
+import { useFinanceStore } from '@/stores/finance'
+import { useUiStore } from '@/stores/ui'
 import { useToast } from '@/composables/useToast'
 import type { DashboardData, DashboardHabit } from '@/types/dashboard'
 
@@ -19,6 +21,8 @@ export interface DashboardTaskRef {
  */
 export function useDashboard() {
   const authStore = useAuthStore()
+  const financeStore = useFinanceStore()
+  const ui = useUiStore()
   const toast = useToast()
 
   const data = ref<DashboardData | null>(null)
@@ -56,10 +60,11 @@ export function useDashboard() {
       toast.error(failure)
       return false
     } finally {
+      // The row stays busy until the reload, so it never flashes back to its old state
+      await load({ silent: true })
       const next = new Set(busyIds.value)
       next.delete(id)
       busyIds.value = next
-      await load({ silent: true })
     }
   }
 
@@ -109,6 +114,19 @@ export function useDashboard() {
   function onVisible(): void {
     if (document.visibilityState === 'visible' && data.value) void load({ silent: true })
   }
+
+  // Something created with the global "+": tasks, events and habits are saved before its sheet closes;
+  // the transaction form opens after it and bumps transactionsVersion when it saves
+  watch(
+    () => ui.quickAddOpen,
+    (open) => {
+      if (!open) void load({ silent: true })
+    },
+  )
+  watch(
+    () => financeStore.transactionsVersion,
+    () => void load({ silent: true }),
+  )
 
   onMounted(() => {
     void load()

@@ -4,8 +4,10 @@
 
 Segue os cards sólidos e tipografia da Visão Geral: histórico/contexto à esquerda no desktop e
 empilhado no mobile. Mensagens usam texto simples; propostas mostram cada ação em `bg-muted`,
-valores anteriores nas edições e exclusões com texto `destructive`. CTA **Aprovar e aplicar** usa
-`primary`, altura 44px. Status diferencia pendente, aplicado, descartado, substituído e expirado.
+valores anteriores nas edições e exclusões com texto `destructive`. Cada ação tem uma caixa de
+seleção (todas marcadas no início) e o CTA **Aprovar selecionadas** usa `primary`, altura 44px. Status diferencia
+pendente, aplicado, descartado, substituído e expirado; o que não foi marcado aparece como "Ficou de fora".
+Na Hoje, `AssistantQuickPanel` traz o campo, os atalhos em pílula e a proposta no próprio card.
 Carregamento, erro, vazio e configuração pendente têm estados explícitos. Nada é gravado só por conversar.
 
 > **Referência de design: a tela Visão Geral de Finanças** (`/finance`, `src/pages/finance/FinancePage.vue`).
@@ -32,6 +34,7 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Sub-navegação do módulo (mobile) | `src/features/finance/components/FinanceSubNav.vue` |
 | Cabeçalho de página | `src/components/shared/PageHeader.vue` (`compact-mobile`) |
 | Cabeçalho de card de lista (título, contador, "Ver") | `src/features/dashboard/components/DashboardCardHeader.vue` |
+| Marcar como feito (bolinha de tarefa ou hábito) | `src/features/dashboard/components/DashboardTick.vue` |
 | Container de página | `src/components/shared/AppPageContainer.vue` |
 | Bottom sheet de detalhe | `src/features/finance/components/BalanceDetailSheet.vue`, `TransactionDetailSheet.vue` |
 | Bottom sheet de filtros | sheet "Filtros" dentro de `FinancePage.vue` |
@@ -148,6 +151,9 @@ Ordem dos cards da Visão Geral (mobile e coluna esquerda no desktop):
 8. **Transações** (coluna direita no desktop): busca, toggle Todas/Receitas/Despesas, "Filtros", bloco "Agendadas" recolhido, lista por dia.
 
 Ao criar uma tela nova, siga a mesma lógica: cards de resumo em cima/à esquerda, lista principal embaixo/à direita.
+Quando no celular a lista principal precisa vir **entre** os cards de resumo (Hoje: agora → o dia → dinheiro), use três
+grupos no mesmo grid, sem `order`: o do meio vai para a direita no desktop com `lg:col-start-2 lg:row-start-1 lg:row-span-2`
+e o grid leva `lg:grid-rows-[auto_1fr]` (ver `DashboardPage.vue`). A ordem de leitura e do Tab continua a do celular.
 Quando a tela é uma coleção de cards grandes do mesmo tipo (ex.: Cartões), use `lg:grid-cols-2` com o mesmo gap: cada card fica com a largura de uma coluna, nunca esticado na tela inteira.
 
 ---
@@ -268,6 +274,7 @@ Alvos de toque de navegação têm no mínimo 44px (`min-h-[44px] min-w-[44px]`)
 - Ícone da linha: `size-8 rounded-lg` com fundo na cor da categoria + alfa e ícone na cor cheia (`:size="15"`). Em lista compacta: `size-6 rounded-md`, ícone 12.
 - Cabeçalho de grupo (dia): `px-4 pt-3 pb-1`, rótulo em caixa alta 11px à esquerda, total `text-[12px] tabular-nums text-muted-foreground` alinhado com os valores à direita.
 - Bloco recolhível (ex.: "Agendadas (n)"): botão em largura total com `ChevronRight` que gira (`rotate-90`), ícone de status e totais à direita.
+- Marcar como feito: `DashboardTick` no começo da linha (bolinha de 18px num botão de 32px; feito = `bg-primary` com check, título riscado em `text-muted-foreground`). Ação secundária em texto no fim da linha ("Amanhã"): `h-8 px-3 rounded-lg bg-muted text-[12px] font-medium`.
 - Indicador de pendente: dot `w-2 h-2 rounded-full bg-warning`. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
 - Ver mais / Ver todas: botão em largura total `py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50`.
 - Lista dentro de card com padding (`p-4`): use margem negativa para encostar nas bordas (`-mx-4 -mb-4 border-t border-border`).
@@ -352,7 +359,9 @@ Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-
 | Relatórios (`MonthlyReportPage.vue`, `YearlyReportPage.vue`) | No padrão (2026-10-29) |
 | Formulários de Finanças (`TransactionFormDialog` e os demais) | No padrão (2026-10-29) |
 
-Fora de Finanças: **Hoje** (`DashboardPage.vue`) no padrão desde 2026-10-29. Os outros módulos (Tarefas, Hábitos, Agenda, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
+Fora de Finanças: **Hoje** (`DashboardPage.vue`) no padrão desde 2026-10-29, refeita em 2026-12-17. Ordem no celular:
+Agora (o que acontece ou vem em seguida, atrasadas, "A lançar") → Assistente → Agenda de hoje → Atrasadas → Sem horário →
+Hábitos (se ligado) → A pagar (7 dias) → Finanças. No desktop, o dia fica à direita. Os outros módulos (Tarefas, Hábitos, Agenda, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 
 Atualize esta tabela no commit que trouxer uma tela para o padrão.
 

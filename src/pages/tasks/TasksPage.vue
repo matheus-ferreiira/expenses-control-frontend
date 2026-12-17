@@ -138,7 +138,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 onMounted(async () => {
-  await Promise.all([store.fetchTasks(), store.fetchLabels()])
+  await store.fetchTasks()
   window.addEventListener('keydown', onKeydown)
 })
 

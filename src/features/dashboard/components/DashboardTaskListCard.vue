@@ -40,7 +40,8 @@ const PRIORITY_LABEL: Partial<Record<NonNullable<DashboardTask['priority']>, str
 
 function detail(task: DashboardTask): string {
   if (props.overdue) return overdueLabel(task.due_date, props.today, task.due_time)
-  return (task.priority && !task.is_done && PRIORITY_LABEL[task.priority]) || ''
+  const priority = task.priority && !task.is_done ? PRIORITY_LABEL[task.priority] : undefined
+  return priority ?? (task.is_recurring ? 'Repete' : '')
 }
 </script>
 
@@ -65,7 +66,7 @@ function detail(task: DashboardTask): string {
             {{ task.title }}
           </p>
           <p
-            v-if="detail(task) || task.is_recurring"
+            v-if="detail(task)"
             class="flex items-center gap-1 text-[12px] truncate"
             :class="overdue ? 'text-destructive' : task.priority === 'urgent' ? 'text-destructive' : 'text-muted-foreground'"
           >
@@ -91,7 +92,7 @@ function detail(task: DashboardTask): string {
       v-if="hiddenCount && hiddenCount > 0"
       type="button"
       class="w-full py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50 transition-colors border-t border-border"
-      @click="router.push({ name: ROUTES.TASKS })"
+      @click="router.push({ name: ROUTES.TASKS, query: { view: overdue ? 'overdue' : 'today' } })"
     >
       Ver todas ({{ tasks.length + hiddenCount }})
     </button>
