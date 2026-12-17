@@ -39,7 +39,6 @@ export const ROUTES = {
 
   NOTES: 'notes',
   BOOKMARKS: 'bookmarks',
-  VAULT: 'vault',
 
   SETTINGS: 'settings',
 

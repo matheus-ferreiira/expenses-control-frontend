@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { FileText, Star, Pin, Archive, Inbox } from 'lucide-vue-next'
+import { Star, Pin, Archive, Inbox } from 'lucide-vue-next'
 import { useNoteStore } from '@/stores/notes'
-import type { NoteViewId } from '@/types/notes'
-import type { NoteTag } from '@/types/notes'
+import type { NoteTag, NoteViewId } from '@/types/notes'
 
 const props = defineProps<{
   selectedView: NoteViewId
@@ -16,160 +15,73 @@ const emit = defineEmits<{
 
 const store = useNoteStore()
 
-const counts = computed(() => ({
-  all: store.activeNotes.length,
-  favorites: store.favoriteNotes.length,
-  pinned: store.pinnedNotes.length,
-  archived: store.archivedNotes.length,
-}))
+// Numbers come from the server (meta.counts of GET /notes), not from the loaded page.
+const views = computed(() => {
+  const c = store.counts
+  return [
+    { id: 'all' as NoteViewId, label: 'Todas', icon: Inbox, count: c?.all ?? 0 },
+    { id: 'favorites' as NoteViewId, label: 'Favoritas', icon: Star, count: c?.favorites ?? 0 },
+    { id: 'pinned' as NoteViewId, label: 'Fixadas', icon: Pin, count: c?.pinned ?? 0 },
+    { id: 'archived' as NoteViewId, label: 'Arquivadas', icon: Archive, count: c?.archived ?? 0 },
+  ]
+})
 
-const tagCounts = computed(() =>
-  props.tags.reduce(
-    (acc, tag) => {
-      acc[tag.id] = store.activeNotes.filter((n) => n.tags.some((t) => t.id === tag.id)).length
-      return acc
-    },
-    {} as Record<string, number>,
-  ),
-)
-
-const views = computed(() => [
-  { id: 'all' as NoteViewId, label: 'Todas', icon: Inbox, count: counts.value.all },
-  { id: 'favorites' as NoteViewId, label: 'Favoritas', icon: Star, count: counts.value.favorites },
-  { id: 'pinned' as NoteViewId, label: 'Fixadas', icon: Pin, count: counts.value.pinned },
-  { id: 'archived' as NoteViewId, label: 'Arquivadas', icon: Archive, count: counts.value.archived },
-])
+function tagCount(tagId: string): number {
+  return store.counts?.tags[tagId] ?? 0
+}
 
 function isActive(id: NoteViewId) {
   return props.selectedView === id
 }
 
-function select(id: NoteViewId) {
-  emit('update:selectedView', id)
+function rowClass(id: NoteViewId) {
+  return isActive(id)
+    ? 'bg-primary/15 text-primary font-semibold'
+    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
 }
 </script>
 
 <template>
-  <aside
-    class="flex flex-col w-[180px] shrink-0 h-full overflow-y-auto"
-    style="background: hsl(var(--sidebar)); border-right: 1px solid hsl(var(--border) / 0.5)"
-  >
-    <nav class="flex-1 px-2 py-3">
+  <nav class="flex flex-col h-full overflow-y-auto px-2 py-3" aria-label="Filtrar notas">
+    <button
+      v-for="view in views"
+      :key="view.id"
+      type="button"
+      class="flex items-center gap-2 w-full h-11 sm:h-8 px-2.5 rounded-md mb-px text-left text-[14px] sm:text-[12.5px] transition-base"
+      :class="rowClass(view.id)"
+      :aria-pressed="isActive(view.id)"
+      @click="emit('update:selectedView', view.id)"
+    >
+      <component :is="view.icon" :size="14" class="shrink-0" />
+      <span class="flex-1 truncate">{{ view.label }}</span>
+      <span v-if="view.count > 0" class="text-[11px] tabular-nums shrink-0">
+        {{ view.count }}
+      </span>
+    </button>
 
-      <!-- Views -->
-      <div>
-        <button
-          v-for="view in views"
-          :key="view.id"
-          class="flex items-center gap-2 w-full px-2.5 py-[5px] rounded-md mb-px text-left text-[12.5px] transition-base"
-          :style="
-            isActive(view.id)
-              ? 'background: hsl(var(--sidebar-accent)); color: hsl(var(--foreground))'
-              : 'color: hsl(var(--muted-foreground) / 0.65)'
-          "
-          @click="select(view.id)"
-          @mouseenter="(e) => {
-            if (!isActive(view.id)) {
-              ;(e.currentTarget as HTMLElement).style.background = 'hsl(var(--foreground) / 0.04)'
-              ;(e.currentTarget as HTMLElement).style.color = 'hsl(var(--foreground))'
-            }
-          }"
-          @mouseleave="(e) => {
-            if (!isActive(view.id)) {
-              ;(e.currentTarget as HTMLElement).style.background = 'transparent'
-              ;(e.currentTarget as HTMLElement).style.color = 'hsl(var(--muted-foreground) / 0.65)'
-            }
-          }"
-        >
-          <component :is="view.icon" :size="13" class="shrink-0" />
-          <span class="flex-1 truncate" :class="isActive(view.id) ? 'font-medium' : 'font-normal'">
-            {{ view.label }}
-          </span>
-          <span
-            v-if="view.count > 0"
-            class="text-[10px] tabular-nums shrink-0"
-            :style="isActive(view.id) ? 'color: hsl(var(--muted-foreground) / 0.5)' : 'color: hsl(var(--muted-foreground) / 0.3)'"
-          >
-            {{ view.count }}
-          </span>
-        </button>
-      </div>
+    <p class="mt-4 mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground select-none">
+      Tags
+    </p>
 
-      <!-- Tags -->
-      <template v-if="tags.length > 0">
-        <div class="mt-4 mb-1 px-2.5">
-          <span
-            class="text-[9px] font-semibold tracking-[0.12em] uppercase select-none"
-            style="color: hsl(var(--muted-foreground) / 0.28)"
-          >
-            Tags
-          </span>
-        </div>
-
-        <button
-          v-for="tag in tags"
-          :key="tag.id"
-          class="flex items-center gap-2 w-full px-2.5 py-[5px] rounded-md mb-px text-left text-[12.5px] transition-base"
-          :style="
-            isActive(`tag:${tag.id}`)
-              ? 'background: hsl(var(--sidebar-accent)); color: hsl(var(--foreground))'
-              : 'color: hsl(var(--muted-foreground) / 0.65)'
-          "
-          @click="select(`tag:${tag.id}`)"
-          @mouseenter="(e) => {
-            if (!isActive(`tag:${tag.id}`)) {
-              ;(e.currentTarget as HTMLElement).style.background = 'hsl(var(--foreground) / 0.04)'
-              ;(e.currentTarget as HTMLElement).style.color = 'hsl(var(--foreground))'
-            }
-          }"
-          @mouseleave="(e) => {
-            if (!isActive(`tag:${tag.id}`)) {
-              ;(e.currentTarget as HTMLElement).style.background = 'transparent'
-              ;(e.currentTarget as HTMLElement).style.color = 'hsl(var(--muted-foreground) / 0.65)'
-            }
-          }"
-        >
-          <span class="h-1.5 w-1.5 rounded-full shrink-0" :style="{ background: tag.color }" />
-          <span
-            class="flex-1 truncate"
-            :class="isActive(`tag:${tag.id}`) ? 'font-medium' : 'font-normal'"
-          >
-            {{ tag.name }}
-          </span>
-          <span
-            v-if="(tagCounts[tag.id] ?? 0) > 0"
-            class="text-[10px] tabular-nums shrink-0"
-            :style="isActive(`tag:${tag.id}`) ? 'color: hsl(var(--muted-foreground) / 0.5)' : 'color: hsl(var(--muted-foreground) / 0.3)'"
-          >
-            {{ tagCounts[tag.id] }}
-          </span>
-        </button>
-      </template>
-
-      <!-- Empty tags state -->
-      <template v-else>
-        <div class="mt-4 mb-1 px-2.5 flex items-center gap-1.5">
-          <span
-            class="text-[9px] font-semibold tracking-[0.12em] uppercase select-none"
-            style="color: hsl(var(--muted-foreground) / 0.28)"
-          >
-            Tags
-          </span>
-        </div>
-        <div class="px-2.5 py-1">
-          <p class="text-[11px]" style="color: hsl(var(--muted-foreground) / 0.3)">Sem tags</p>
-        </div>
-      </template>
-
-    </nav>
-
-    <!-- Footer icon -->
-    <div class="px-3 pb-3 pt-1 border-t" style="border-color: hsl(var(--border) / 0.3)">
-      <div class="flex items-center gap-1.5" style="color: hsl(var(--muted-foreground) / 0.25)">
-        <FileText :size="11" />
-        <span class="text-[10px]">Notas</span>
-      </div>
-    </div>
-
-  </aside>
+    <template v-if="tags.length > 0">
+      <button
+        v-for="tag in tags"
+        :key="tag.id"
+        type="button"
+        class="flex items-center gap-2 w-full h-11 sm:h-8 px-2.5 rounded-md mb-px text-left text-[14px] sm:text-[12.5px] transition-base"
+        :class="rowClass(`tag:${tag.id}`)"
+        :aria-pressed="isActive(`tag:${tag.id}`)"
+        @click="emit('update:selectedView', `tag:${tag.id}`)"
+      >
+        <span class="size-2 rounded-full shrink-0" :style="{ background: tag.color }" />
+        <span class="flex-1 truncate">{{ tag.name }}</span>
+        <span v-if="tagCount(tag.id) > 0" class="text-[11px] tabular-nums shrink-0">
+          {{ tagCount(tag.id) }}
+        </span>
+      </button>
+    </template>
+    <p v-else class="px-2.5 py-1 text-[12px] text-muted-foreground">
+      Sem tags ainda. Crie dentro de uma nota.
+    </p>
+  </nav>
 </template>

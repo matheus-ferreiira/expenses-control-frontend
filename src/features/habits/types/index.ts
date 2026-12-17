@@ -4,6 +4,8 @@ export type {
   HabitStats,
   HabitHeatmapEntry,
   HabitFrequency,
+  HabitSchedule,
+  HabitStreakUnit,
   CreateHabitPayload,
   UpdateHabitPayload,
   LogHabitPayload,
@@ -33,9 +35,10 @@ export const FREQUENCY_STYLE: Record<
   import('@/types/habits').HabitFrequency,
   { text: string; bg: string }
 > = {
-  daily:   { text: 'text-blue-400',   bg: 'bg-blue-400/10'   },
-  weekly:  { text: 'text-blue-400',   bg: 'bg-blue-400/10'   },
-  monthly: { text: 'text-orange-400', bg: 'bg-orange-400/10' },
+  daily:   { text: 'text-accent-blue',   bg: 'bg-muted' },
+  custom:  { text: 'text-accent-blue',   bg: 'bg-muted' },
+  weekly:  { text: 'text-accent-blue',   bg: 'bg-muted' },
+  monthly: { text: 'text-accent-orange', bg: 'bg-muted' },
 }
 
 export const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const
@@ -44,10 +47,14 @@ export interface DotDay {
   date: string
   dayOfWeek: number
   dayLabel: string
+  dayNumber: number
+  /** The schedule asks for this day (always true for daily and N-times habits). */
   isTarget: boolean
   isLogged: boolean
   isToday: boolean
   isFuture: boolean
+  /** Can be marked/unmarked: not in the future, not before start_date. */
+  canToggle: boolean
 }
 
 export interface HeatmapCell {

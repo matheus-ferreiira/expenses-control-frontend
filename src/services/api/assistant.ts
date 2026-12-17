@@ -21,11 +21,12 @@ export const assistantApi = {
         ApiResponse<AssistantMessage>
       >(`${base}/conversations/${id}/messages`, payload, { timeout: 120000 })
       .then(unwrap),
-  approve: (id: string, messageId: string) =>
+  /** Sends only the chosen indexes of the saved proposal, never the actions themselves. */
+  approve: (id: string, messageId: string, selected?: number[]) =>
     client
       .post<
         ApiResponse<AssistantMessage>
-      >(`${base}/conversations/${id}/messages/${messageId}/approve`, { confirmed: true })
+      >(`${base}/conversations/${id}/messages/${messageId}/approve`, selected ? { confirmed: true, selected } : { confirmed: true })
       .then(unwrap),
   reject: (id: string, messageId: string) =>
     client

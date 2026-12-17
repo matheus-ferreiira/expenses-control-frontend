@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { authApi } from '@/services/api/auth'
 import type { User, LoginCredentials, RegisterPayload } from '@/types/auth'
 import { useFinanceStore } from '@/stores/finance'
+import { isModuleEnabled, type ModuleKey } from '@/constants/modules'
 
 const TOKEN_KEY = 'auth_token'
 
@@ -64,13 +65,24 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function fetchMe() {
-    if (!token.value) return
-    try {
-      user.value = await authApi.me()
-    } catch {
-      clearAuth()
-    }
+  // A guarda de rotas e o App.vue podem pedir o usuário ao mesmo tempo: uma requisição só
+  let mePromise: Promise<void> | null = null
+
+  function fetchMe(): Promise<void> {
+    if (!token.value) return Promise.resolve()
+    if (mePromise) return mePromise
+    mePromise = authApi
+      .me()
+      .then((me) => {
+        user.value = me
+      })
+      .catch(() => {
+        clearAuth()
+      })
+      .finally(() => {
+        mePromise = null
+      })
+    return mePromise
   }
 
   async function loginWithToken(tokenValue: string) {
@@ -92,11 +104,16 @@ export const useAuthStore = defineStore('auth', () => {
     return updated
   }
 
+  /** Escolha gravada em settings.modules vence; sem escolha, vale o padrão de constants/modules.ts */
   function moduleEnabled(moduleKey: string): boolean {
-    const modules = (user.value?.settings as { modules?: Record<string, boolean> } | undefined)
-      ?.modules
-    if (!modules || !(moduleKey in modules)) return true
-    return modules[moduleKey] !== false
+    return isModuleEnabled(user.value?.settings, moduleKey)
+  }
+
+  /** Grava só a escolha explícita do usuário; o backend mescla settings no 1º nível */
+  async function setModuleEnabled(moduleKey: ModuleKey, enabled: boolean) {
+    const current =
+      (user.value?.settings as { modules?: Record<string, boolean> } | undefined)?.modules ?? {}
+    return updateSettings({ modules: { ...current, [moduleKey]: enabled } })
   }
 
   return {
@@ -113,6 +130,7 @@ export const useAuthStore = defineStore('auth', () => {
     loginWithToken,
     updateSettings,
     moduleEnabled,
+    setModuleEnabled,
   }
 })
 

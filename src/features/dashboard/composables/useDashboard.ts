@@ -1,229 +1,131 @@
-import { computed, ref } from 'vue'
-import { useTaskStore } from '@/stores/tasks'
-import { useHabitStore } from '@/stores/habits'
-import { useFinanceStore } from '@/stores/finance'
-import { useCalendarStore } from '@/stores/calendar'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { dashboardApi } from '@/services/api/dashboard'
+import { habitsApi } from '@/services/api/habits'
 import { useAuthStore } from '@/stores/auth'
-import { financeApi } from '@/services/api/finance'
-import { isCompletedToday } from '@/features/habits/utils/habitHelpers'
-import { isToday, toISODate } from '@/utils/date'
-import { cycleLabel, daysUntil } from '@/features/finance/utils/financeHelpers'
-import type { Transaction } from '@/types/finance'
-import type { UpcomingBill } from '../types'
+import { useToast } from '@/composables/useToast'
+import type { DashboardData, DashboardHabit } from '@/types/dashboard'
 
+/** A task row anywhere on Hoje (timeline, "Sem horário", "Atrasadas") */
+export interface DashboardTaskRef {
+  id: string
+  title: string
+  is_done: boolean
+  due_time?: string | null
+}
+
+/**
+ * Hoje comes ready from GET /dashboard (dates, counts and money computed by the backend in the user's
+ * timezone). Quick actions call the module APIs and then reload the payload silently.
+ */
 export function useDashboard() {
-  const taskStore = useTaskStore()
-  const habitStore = useHabitStore()
-  const financeStore = useFinanceStore()
-  const calendarStore = useCalendarStore()
   const authStore = useAuthStore()
+  const toast = useToast()
 
-  // Use a dedicated loading flag so parallel fetches (fetchAccounts + fetchTransactions)
-  // don't cause a premature loading=false while some data is still in-flight.
-  const dashboardLoading = ref(false)
-  const loading = computed(() => dashboardLoading.value)
+  const data = ref<DashboardData | null>(null)
+  const loading = ref(true)
+  const error = ref(false)
+  /** Rows with an action in flight (task or habit ids) */
+  const busyIds = ref<Set<string>>(new Set())
 
-  // Every financial number here comes from the backend, with the same economic policy as the reports
-  // (D-11): the browser used to add raw amounts of up to 500 transactions, pending ones included.
-  const recentTxs = ref<Transaction[]>([])
-  const monthIncome = ref(0)
-  const monthExpenses = ref(0)
+  // Only the latest request may write: a slow reload must not overwrite a newer one
+  let lastRequest = 0
 
-  // ── Auth ─────────────────────────────────────────────────────────────────
-
-  const userName = computed(() => {
-    const name = authStore.user?.name ?? ''
-    return name.split(' ')[0] ?? name
-  })
-
-  // ── Tasks ─────────────────────────────────────────────────────────────────
-
-  const todayTasks = computed(() =>
-    taskStore.tasks
-      .filter(
-        (t) =>
-          t.due_date &&
-          isToday(t.due_date) &&
-          t.status !== 'cancelled' &&
-          !t.is_archived,
-      )
-      .sort((a, b) => {
-        const aOrder = a.status === 'completed' ? 1 : 0
-        const bOrder = b.status === 'completed' ? 1 : 0
-        return aOrder - bOrder
-      }),
-  )
-
-  const pendingToday = computed(() =>
-    todayTasks.value.filter((t) => t.status !== 'completed'),
-  )
-
-  const completedToday = computed(() =>
-    todayTasks.value.filter((t) => t.status === 'completed'),
-  )
-
-  const urgentTasks = computed(() =>
-    pendingToday.value.filter(
-      (t) => t.priority === 'urgent' || t.priority === 'high',
-    ),
-  )
-
-  const overdueTasks = computed(() => taskStore.overdueTasks)
-
-  // ── Habits ────────────────────────────────────────────────────────────────
-
-  const activeHabits = computed(() => habitStore.habits.filter((h) => h.is_active))
-
-  const completedHabitsToday = computed(() =>
-    activeHabits.value.filter((h) => isCompletedToday(h)),
-  )
-
-  const bestStreak = computed(() =>
-    activeHabits.value.reduce((max, h) => Math.max(max, h.current_streak), 0),
-  )
-
-  const bestStreakHabit = computed(() =>
-    activeHabits.value.reduce(
-      (best, h) => (h.current_streak > (best?.current_streak ?? -1) ? h : best),
-      null as (typeof activeHabits.value)[0] | null,
-    ),
-  )
-
-  const pendingHabitsToday = computed(() =>
-    activeHabits.value.filter((h) => !isCompletedToday(h)),
-  )
-
-  // ── Finance ───────────────────────────────────────────────────────────────
-
-  // Saldo disponível: caixinhas ficam à parte (reserveBalance)
-  const totalBalance = computed(() => financeStore.availableBalance)
-  const reserveBalance = computed(() => financeStore.reserveBalance)
-
-  const recentTransactions = computed(() => recentTxs.value.filter((t) => t.type !== 'transfer').slice(0, 5))
-
-  // ── Calendar ──────────────────────────────────────────────────────────────
-
-  const todayEvents = computed(() => {
-    const todayStr = toISODate(new Date())
-    return calendarStore.events
-      .filter((e) => e.start_date.startsWith(todayStr))
-      .sort((a, b) => a.start_date.localeCompare(b.start_date))
-  })
-
-  // ── Upcoming Bills (credit card due days) ─────────────────────────────────
-
-  // Faturas fechadas ainda não quitadas, com o valor que falta pagar (backend).
-  const upcomingBills = ref<UpcomingBill[]>([])
-
-  async function loadUpcomingBills(): Promise<void> {
-    const overviews = await Promise.all(
-      financeStore.activeCards.map(async (card) => ({ card, overview: await financeApi.cards.overview(card.id) })),
-    )
-    upcomingBills.value = overviews
-      .flatMap(({ card, overview }) =>
-        overview.to_pay.map((s) => ({
-          id: `${card.id}-${s.cycle}`,
-          name: `Fatura ${card.name} · ${cycleLabel(s.cycle)}`,
-          dueDate: s.due_on,
-          amount: s.remaining_cents / 100,
-          daysUntilDue: daysUntil(s.due_on, overview.today),
-        })),
-      )
-      .sort((a, b) => a.daysUntilDue - b.daysUntilDue)
+  async function load(options: { silent?: boolean } = {}): Promise<void> {
+    const request = ++lastRequest
+    if (!options.silent) loading.value = true
+    try {
+      const result = await dashboardApi.get()
+      if (request !== lastRequest) return
+      data.value = result
+      error.value = false
+    } catch {
+      // A failed silent reload keeps what is on screen
+      if (request === lastRequest && !data.value) error.value = true
+    } finally {
+      if (request === lastRequest) loading.value = false
+    }
   }
 
-  // ── Greeting ──────────────────────────────────────────────────────────────
+  async function withBusy(id: string, action: () => Promise<unknown>, failure: string): Promise<boolean> {
+    if (busyIds.value.has(id)) return false
+    busyIds.value = new Set(busyIds.value).add(id)
+    try {
+      await action()
+      return true
+    } catch {
+      toast.error(failure)
+      return false
+    } finally {
+      const next = new Set(busyIds.value)
+      next.delete(id)
+      busyIds.value = next
+      await load({ silent: true })
+    }
+  }
 
-  function greeting(): string {
-    const hour = new Date().getHours()
+  /** Tick: completes an open task, reopens a done one */
+  async function toggleTask(task: DashboardTaskRef): Promise<void> {
+    const reopening = task.is_done
+    const ok = await withBusy(
+      task.id,
+      () => (reopening ? dashboardApi.reopenTask(task.id) : dashboardApi.completeTask(task.id)),
+      reopening ? 'Não deu para reabrir a tarefa' : 'Não deu para concluir a tarefa',
+    )
+    if (ok && !reopening) toast.success('Tarefa concluída')
+  }
+
+  async function moveToTomorrow(task: DashboardTaskRef): Promise<void> {
+    const tomorrow = data.value?.date.tomorrow
+    if (!tomorrow) return
+    const ok = await withBusy(
+      task.id,
+      () => dashboardApi.moveTask(task.id, tomorrow, task.due_time ?? null),
+      'Não deu para mudar a data',
+    )
+    if (ok) toast.success('Ficou para amanhã')
+  }
+
+  async function toggleHabit(habit: DashboardHabit): Promise<void> {
+    const today = data.value?.date.today
+    if (!today) return
+    await withBusy(
+      habit.id,
+      () => (habit.done_today ? habitsApi.unlog(habit.id, today) : habitsApi.log(habit.id, { date: today })),
+      'Não deu para marcar o hábito',
+    )
+  }
+
+  const firstName = computed(() => (authStore.user?.name ?? '').trim().split(' ')[0] ?? '')
+
+  /** From the user's local time sent by the backend */
+  const greeting = computed(() => {
+    const hour = Number(data.value?.date.now.slice(0, 2) ?? new Date().getHours())
     if (hour < 12) return 'Bom dia'
     if (hour < 18) return 'Boa tarde'
     return 'Boa noite'
+  })
+
+  // Back to the app (PWA) or to the tab: the day may have changed, reload quietly
+  function onVisible(): void {
+    if (document.visibilityState === 'visible' && data.value) void load({ silent: true })
   }
 
-  function greetingContext(): string {
-    const parts: string[] = []
-    const urgent = urgentTasks.value.length
-    const totalPending = pendingToday.value.length
-    const habits = pendingHabitsToday.value.length
-    const events = todayEvents.value.length
-
-    if (urgent > 0) {
-      parts.push(`${urgent} ${urgent === 1 ? 'tarefa prioritária' : 'tarefas prioritárias'}`)
-    } else if (totalPending > 0) {
-      parts.push(`${totalPending} ${totalPending === 1 ? 'tarefa' : 'tarefas'}`)
-    }
-    if (habits > 0) parts.push(`${habits} ${habits === 1 ? 'hábito' : 'hábitos'}`)
-    if (events > 0) parts.push(`${events} ${events === 1 ? 'evento' : 'eventos'}`)
-
-    if (parts.length === 0) return 'Tudo em dia por enquanto.'
-    return `Você tem ${parts.join(', ')} hoje.`
-  }
-
-  // ── Load ──────────────────────────────────────────────────────────────────
-
-  async function load(): Promise<void> {
-    dashboardLoading.value = true
-    try {
-      const now = new Date()
-
-      const monthFetch = financeApi
-        .monthlyReport(now.getFullYear(), now.getMonth() + 1)
-        .then((r) => {
-          monthIncome.value = r.income
-          monthExpenses.value = r.expenses
-        })
-        .catch(() => {})
-      const recentFetch = financeApi.transactions
-        .list({ status: 'confirmed', sort_by: 'transaction_date', sort_direction: 'desc', per_page: 10 })
-        .then((res) => {
-          recentTxs.value = res.data
-        })
-        .catch(() => {})
-      await Promise.allSettled([
-        taskStore.fetchTasks(),
-        habitStore.fetchHabits(),
-        financeStore.fetchAccounts(),
-        financeStore.fetchCards().then(loadUpcomingBills).catch(() => { upcomingBills.value = [] }),
-        monthFetch,
-        recentFetch,
-        calendarStore.fetchForMonth(now.getFullYear(), now.getMonth()),
-      ])
-    } finally {
-      dashboardLoading.value = false
-    }
-  }
+  onMounted(() => {
+    void load()
+    document.addEventListener('visibilitychange', onVisible)
+  })
+  onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
   return {
+    data,
     loading,
-    userName,
-    // tasks
-    todayTasks,
-    pendingToday,
-    completedToday,
-    urgentTasks,
-    overdueTasks,
-    // habits
-    activeHabits,
-    completedHabitsToday,
-    bestStreak,
-    bestStreakHabit,
-    pendingHabitsToday,
-    // finance
-    totalBalance,
-    reserveBalance,
-    monthIncome,
-    monthExpenses,
-    recentTransactions,
-    // calendar
-    todayEvents,
-    // bills
-    upcomingBills,
-    // utils
+    error,
+    busyIds,
+    firstName,
     greeting,
-    greetingContext,
     load,
-    taskStore,
-    habitStore,
+    toggleTask,
+    moveToTomorrow,
+    toggleHabit,
   }
 }

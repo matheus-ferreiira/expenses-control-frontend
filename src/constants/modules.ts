@@ -41,7 +41,7 @@ export const MODULES: ModuleDef[] = [
   { prefix: 'note',      label: 'Notas',     root: ROUTES.NOTES,     icon: FileText,        colorClass: 'text-accent-amber' },
   { prefix: 'bookmark',  label: 'Bookmarks', root: ROUTES.BOOKMARKS, icon: Bookmark,        colorClass: 'text-accent-rose' },
   { prefix: 'purchase',  label: 'Compras',   root: ROUTES.PURCHASES, icon: ShoppingCart,    colorClass: 'text-accent-lime' },
-  { prefix: 'dashboard', label: 'Dashboard', root: ROUTES.DASHBOARD, icon: LayoutDashboard, colorClass: 'text-primary' },
+  { prefix: 'dashboard', label: 'Hoje',      root: ROUTES.DASHBOARD, icon: LayoutDashboard, colorClass: 'text-primary' },
   { prefix: 'reports',   label: 'Relatórios', root: ROUTES.REPORTS,  icon: BarChart3,       colorClass: 'text-primary' },
   { prefix: 'settings',  label: 'Configurações', root: ROUTES.SETTINGS, icon: Settings,     colorClass: 'text-muted-foreground' },
 ]
@@ -49,4 +49,43 @@ export const MODULES: ModuleDef[] = [
 /** Módulo dono da rota atual (pelo prefixo do nome da rota) */
 export function moduleForRoute(routeName: string): ModuleDef | undefined {
   return MODULES.find((m) => routeName.startsWith(m.prefix))
+}
+
+// ── Módulos que podem ser ocultados em Configurações ─────────────────────────
+// Hoje, Assistente e Finanças sempre aparecem. Ocultar só esconde (menu, barra,
+// busca, "+", atalhos e rotas); nada é apagado.
+
+export type ModuleKey = 'calendar' | 'tasks' | 'purchases' | 'prices' | 'habits' | 'notes' | 'bookmarks'
+
+export interface ToggleableModuleDef {
+  key: ModuleKey
+  label: string
+  description: string
+  /** Rota raiz do módulo */
+  root: string
+  icon: Component
+  /** Visível para quem nunca escolheu (padrão vem do código, nunca gravado no banco) */
+  defaultEnabled: boolean
+}
+
+/** Ordem = ordem do menu e de Configurações */
+export const TOGGLEABLE_MODULES: ToggleableModuleDef[] = [
+  { key: 'calendar',  label: 'Agenda',    description: 'Eventos e compromissos',       root: ROUTES.CALENDAR,  icon: CalendarDays, defaultEnabled: true },
+  { key: 'tasks',     label: 'Tarefas',   description: 'Tarefas e listas',             root: ROUTES.TASKS,     icon: CheckSquare,  defaultEnabled: true },
+  { key: 'purchases', label: 'Compras',   description: 'Lista do mercado',             root: ROUTES.PURCHASES, icon: ShoppingCart, defaultEnabled: true },
+  { key: 'prices',    label: 'Preços',    description: 'Preços de produtos e compras', root: ROUTES.PRICES,    icon: Tag,          defaultEnabled: false },
+  { key: 'habits',    label: 'Hábitos',   description: 'Hábitos do dia a dia',         root: ROUTES.HABITS,    icon: Flame,        defaultEnabled: false },
+  { key: 'notes',     label: 'Notas',     description: 'Notas livres',                 root: ROUTES.NOTES,     icon: FileText,     defaultEnabled: false },
+  { key: 'bookmarks', label: 'Bookmarks', description: 'Links salvos',                 root: ROUTES.BOOKMARKS, icon: Bookmark,     defaultEnabled: false },
+]
+
+/**
+ * O módulo está visível? A escolha gravada em `user.settings.modules` vence;
+ * sem escolha, vale o padrão do código. Chave desconhecida = sempre visível.
+ */
+export function isModuleEnabled(settings: unknown, key: string): boolean {
+  const modules = (settings as { modules?: Record<string, unknown> } | null | undefined)?.modules
+  const explicit = modules?.[key]
+  if (typeof explicit === 'boolean') return explicit
+  return TOGGLEABLE_MODULES.find((m) => m.key === key)?.defaultEnabled ?? true
 }

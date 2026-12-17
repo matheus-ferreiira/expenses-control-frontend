@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
-import { Download } from 'lucide-vue-next'
 import { PageHeader } from '@/components/shared'
-import { Button } from '@ui/button'
 import {
   Select,
   SelectContent,
@@ -68,11 +66,6 @@ onMounted(() => load())
               </SelectItem>
             </SelectContent>
           </Select>
-
-          <Button variant="outline" size="sm" class="h-9 text-[13px]">
-            <Download :size="13" class="mr-1.5" />
-            Exportar
-          </Button>
         </template>
       </PageHeader>
     </div>

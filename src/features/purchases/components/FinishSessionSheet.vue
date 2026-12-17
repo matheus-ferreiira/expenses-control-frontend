@@ -117,8 +117,11 @@ async function submit() {
     toast.success('Compra finalizada!')
     open.value = false
     emit('finished')
-  } catch {
-    toast.error('Erro ao finalizar compra')
+    // The expense came out of an account: its balance changed
+    if (createTransaction.value && selectedAccountId.value) financeStore.fetchAccounts()
+  } catch (e) {
+    const data = (e as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data
+    toast.error(data?.errors ? Object.values(data.errors)[0]?.[0] ?? 'Erro ao finalizar compra' : 'Erro ao finalizar compra')
   } finally {
     submitting.value = false
   }

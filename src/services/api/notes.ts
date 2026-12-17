@@ -1,13 +1,25 @@
 import { client, unwrap } from './client'
 import { API_ENDPOINTS } from '@/constants/api'
 import type { ApiResponse } from '@/types/api'
-import type { Note, NoteTag, CreateNotePayload, UpdateNotePayload, NoteFilters } from '@/types/notes'
+import type {
+  Note,
+  NoteTag,
+  CreateNotePayload,
+  UpdateNotePayload,
+  NoteFilters,
+  NoteListMeta,
+  NoteListResult,
+} from '@/types/notes'
 
 export const notesApi = {
-  list: (filters?: NoteFilters) =>
+  /** One page of notes plus `meta` (paging and the sidebar counts). */
+  list: (filters?: NoteFilters): Promise<NoteListResult> =>
     client
       .get<ApiResponse<Note[]>>(API_ENDPOINTS.NOTES.BASE, { params: filters })
-      .then(unwrap),
+      .then((response) => ({
+        data: response.data.data,
+        meta: response.data.meta as NoteListMeta,
+      })),
 
   get: (id: string) =>
     client.get<ApiResponse<Note>>(API_ENDPOINTS.NOTES.DETAIL(id)).then(unwrap),

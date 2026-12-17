@@ -1,3 +1,5 @@
+import type { PaginationMeta } from './api'
+
 export interface NoteTag {
   id: string
   name: string
@@ -35,6 +37,27 @@ export interface NoteFilters {
   is_pinned?: boolean
   is_favorite?: boolean
   archived?: boolean
+  page?: number
+  per_page?: number
+}
+
+/** Notes per sidebar view, computed by the server (`meta.counts` of GET /notes). */
+export interface NoteCounts {
+  all: number
+  favorites: number
+  pinned: number
+  archived: number
+  /** Active notes per tag id. */
+  tags: Record<string, number>
+}
+
+export interface NoteListMeta extends PaginationMeta {
+  counts: NoteCounts
+}
+
+export interface NoteListResult {
+  data: Note[]
+  meta: NoteListMeta
 }
 
 export type NoteViewId = 'all' | 'favorites' | 'pinned' | 'archived' | `tag:${string}`

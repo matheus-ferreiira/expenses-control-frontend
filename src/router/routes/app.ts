@@ -22,10 +22,13 @@ export const appRoutes: RouteRecordRaw[] = [
         name: ROUTES.ASSISTANT,
         component: () => import('@/pages/AssistantPage.vue'),
       },
+      // meta.module: módulo que pode ser ocultado em Configurações (guards.ts manda para Hoje)
+      // meta.handlesNewKey: a página usa a tecla N para criar (o "+" global não abre)
       {
         path: 'tasks',
         name: ROUTES.TASKS,
         component: () => import('@/pages/tasks/TasksPage.vue'),
+        meta: { module: 'tasks', handlesNewKey: true },
       },
       {
         path: 'tasks/:id',
@@ -35,16 +38,19 @@ export const appRoutes: RouteRecordRaw[] = [
         path: 'habits',
         name: ROUTES.HABITS,
         component: () => import('@/pages/habits/HabitsPage.vue'),
+        meta: { module: 'habits', handlesNewKey: true },
       },
       {
         path: 'habits/:id',
         name: ROUTES.HABIT_DETAIL,
         component: () => import('@/pages/habits/HabitDetailPage.vue'),
+        meta: { module: 'habits' },
       },
       {
         path: 'calendar',
         name: ROUTES.CALENDAR,
         component: () => import('@/pages/calendar/CalendarPage.vue'),
+        meta: { module: 'calendar', handlesNewKey: true },
       },
       {
         path: 'finance',
@@ -103,6 +109,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import('@/pages/finance/BankReviewPage.vue'),
       },
       {
+        // Incompleta: fora da sidebar e da busca (só por link direto)
         path: 'reports',
         name: ROUTES.REPORTS,
         component: () => import('@/pages/ReportsPage.vue'),
@@ -112,47 +119,50 @@ export const appRoutes: RouteRecordRaw[] = [
         path: 'prices',
         name: ROUTES.PRICES,
         component: () => import('@/pages/prices/PricesDashboardPage.vue'),
+        meta: { module: 'prices' },
       },
       {
         path: 'prices/records',
         name: ROUTES.PRICES_RECORDS,
         component: () => import('@/pages/prices/PriceRecordsPage.vue'),
+        meta: { module: 'prices' },
       },
       {
         path: 'prices/products',
         name: ROUTES.PRICES_PRODUCTS,
         component: () => import('@/pages/prices/PriceProductsPage.vue'),
+        meta: { module: 'prices' },
       },
       {
         path: 'prices/products/:id',
         name: ROUTES.PRICES_PRODUCT_DETAIL,
         component: () => import('@/pages/prices/PriceProductDetailPage.vue'),
+        meta: { module: 'prices' },
       },
       {
         path: 'prices/purchases',
         name: ROUTES.PRICES_PURCHASES,
         component: () => import('@/pages/prices/PricePurchasesPage.vue'),
+        meta: { module: 'prices' },
       },
       // Pessoal
       {
         path: 'purchases',
         name: ROUTES.PURCHASES,
         component: () => import('@/pages/purchases/PurchasesPage.vue'),
+        meta: { module: 'purchases' },
       },
       {
         path: 'notes',
         name: ROUTES.NOTES,
         component: () => import('@/pages/notes/NotesPage.vue'),
+        meta: { module: 'notes' },
       },
       {
         path: 'bookmarks',
         name: ROUTES.BOOKMARKS,
         component: () => import('@/pages/BookmarksPage.vue'),
-      },
-      {
-        path: 'vault',
-        name: ROUTES.VAULT,
-        component: () => import('@/pages/VaultPage.vue'),
+        meta: { module: 'bookmarks' },
       },
       // Sistema
       {

@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { ROUTES } from '@/constants/routes'
-import { MODULES as MODULE_DEFS } from '@/constants/modules'
+import { MODULES as MODULE_DEFS, type ModuleKey } from '@/constants/modules'
+import { goShortcutFor } from '@/composables/useKeyboardShortcut'
 import { ScrollArea } from '@ui/scroll-area'
 import { Avatar, AvatarFallback } from '@ui/avatar'
 import {
@@ -87,8 +88,8 @@ interface NavItem {
   label: string
   icon: typeof LayoutDashboard
   route: string
-  shortcut: string
-  module: string | null
+  /** Módulo que pode ser ocultado em Configurações (null = sempre visível) */
+  module: ModuleKey | null
   children?: NavChildItem[]
 }
 
@@ -97,33 +98,33 @@ interface NavSection {
   items: NavItem[]
 }
 
-// Duas seções apenas: MÓDULOS (ordenados por frequência de uso) e SISTEMA.
-// Labels de seção com item único (ex-"FINANÇAS" sobre "Finanças") eram ruído.
+// Ordem: Hoje, Assistente, Agenda, Tarefas, Finanças, Compras e, por último, os módulos
+// opcionais (ocultos por padrão). Relatórios gerais (/reports) estão incompletos: fora do menu.
 const ALL_NAV_SECTIONS: NavSection[] = [
   {
     label: null,
     items: [
-      { label: 'Dashboard', icon: LayoutDashboard, route: ROUTES.DASHBOARD, shortcut: 'G D', module: null },
-      { label: 'Assistente', icon: MessageCircle, route: ROUTES.ASSISTANT, shortcut: '', module: null },
+      { label: 'Hoje',       icon: LayoutDashboard, route: ROUTES.DASHBOARD, module: null },
+      { label: 'Assistente', icon: MessageCircle,   route: ROUTES.ASSISTANT, module: null },
     ],
   },
   {
     label: 'MÓDULOS',
     items: [
-      { label: 'Finanças', icon: Wallet,        route: ROUTES.FINANCE,   shortcut: 'G F', module: null, children: FINANCE_CHILDREN },
-      { label: 'Preços',   icon: Tag,           route: ROUTES.PRICES,    shortcut: '',    module: null, children: PRICES_CHILDREN },
-      { label: 'Tarefas',  icon: CheckSquare,   route: ROUTES.TASKS,     shortcut: 'G T', module: 'tasks' },
-      { label: 'Hábitos',  icon: Flame,         route: ROUTES.HABITS,    shortcut: 'G H', module: 'habits' },
-      { label: 'Agenda',   icon: CalendarDays,  route: ROUTES.CALENDAR,  shortcut: 'G A', module: 'calendar' },
-      { label: 'Notas',    icon: FileText,      route: ROUTES.NOTES,     shortcut: 'G N', module: 'notes' },
-      { label: 'Bookmarks', icon: Bookmark,     route: ROUTES.BOOKMARKS, shortcut: 'G B', module: 'bookmarks' },
-      { label: 'Compras',  icon: ShoppingCart,  route: ROUTES.PURCHASES, shortcut: 'G C', module: 'purchases' },
+      { label: 'Agenda',    icon: CalendarDays, route: ROUTES.CALENDAR,  module: 'calendar' },
+      { label: 'Tarefas',   icon: CheckSquare,  route: ROUTES.TASKS,     module: 'tasks' },
+      { label: 'Finanças',  icon: Wallet,       route: ROUTES.FINANCE,   module: null, children: FINANCE_CHILDREN },
+      { label: 'Compras',   icon: ShoppingCart, route: ROUTES.PURCHASES, module: 'purchases' },
+      { label: 'Preços',    icon: Tag,          route: ROUTES.PRICES,    module: 'prices', children: PRICES_CHILDREN },
+      { label: 'Hábitos',   icon: Flame,        route: ROUTES.HABITS,    module: 'habits' },
+      { label: 'Notas',     icon: FileText,     route: ROUTES.NOTES,     module: 'notes' },
+      { label: 'Bookmarks', icon: Bookmark,     route: ROUTES.BOOKMARKS, module: 'bookmarks' },
     ],
   },
   {
     label: 'SISTEMA',
     items: [
-      { label: 'Configurações', icon: Settings, route: ROUTES.SETTINGS, shortcut: '', module: null },
+      { label: 'Configurações', icon: Settings, route: ROUTES.SETTINGS, module: null },
     ],
   },
 ]
@@ -245,7 +246,7 @@ function iconColor(routeName: string): string {
           @click="emit('quickAdd')"
         >
           <Plus :size="15" class="shrink-0" />
-          <span class="flex-1 text-[13px]">Quick add</span>
+          <span class="flex-1 text-[13px]">Adicionar</span>
           <kbd class="text-[10px] font-mono text-muted-foreground">N</kbd>
         </button>
       </template>
@@ -375,9 +376,9 @@ function iconColor(routeName: string): string {
                 />
                 <span class="flex-1 truncate" :class="'text-[14px]'">{{ item.label }}</span>
                 <span
-                  v-if="item.shortcut && !props.mobile"
+                  v-if="goShortcutFor(item.route) && !props.mobile"
                   class="text-[10px] font-mono text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-                >{{ item.shortcut }}</span>
+                >{{ goShortcutFor(item.route) }}</span>
               </RouterLink>
 
               <!-- Collapsed (desktop only) -->

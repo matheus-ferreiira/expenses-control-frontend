@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import type { Ref } from 'vue'
 import type { CalendarEvent } from '@/types/calendar'
-import { eventIntersectsDay } from '../utils/calendarHelpers'
+import { eventCoversDay, toDateKey, zonedDateKey, zonedMinutes } from '../utils/calendarHelpers'
 
 export interface PositionedEvent {
   event: CalendarEvent
@@ -13,33 +13,11 @@ export interface PositionedEvent {
 
 const MINS_IN_DAY = 1440
 
-function getMinutesFromMidnight(isoStr: string): number {
-  const d = new Date(isoStr)
-  return d.getHours() * 60 + d.getMinutes()
-}
-
-function getDurationMinutes(startIso: string, endIso: string, dayDate: Date): number {
-  const start = new Date(startIso)
-  const end = new Date(endIso)
-
-  const dayStart = new Date(dayDate)
-  dayStart.setHours(0, 0, 0, 0)
-  const dayEnd = new Date(dayDate)
-  dayEnd.setHours(23, 59, 59, 999)
-
-  const clampedStart = start < dayStart ? dayStart : start
-  const clampedEnd = end > dayEnd ? dayEnd : end
-
-  return Math.max(15, (clampedEnd.getTime() - clampedStart.getTime()) / 60000)
-}
-
-function getStartMinutes(isoStr: string, dayDate: Date): number {
-  const start = new Date(isoStr)
-  const dayStart = new Date(dayDate)
-  dayStart.setHours(0, 0, 0, 0)
-
-  if (start < dayStart) return 0
-  return getMinutesFromMidnight(isoStr)
+/** Start/end minutes of the occurrence inside one local day (clamped to the day). */
+function minutesInDay(event: CalendarEvent, dayKey: string, timeZone: string) {
+  const start = event.start_day < dayKey ? 0 : zonedMinutes(event.start_date, timeZone)
+  const end = zonedDateKey(event.end_date, timeZone) > dayKey ? MINS_IN_DAY : zonedMinutes(event.end_date, timeZone)
+  return { start, duration: Math.max(15, end - start) }
 }
 
 function assignColumns(events: PositionedEvent[]): void {
@@ -74,18 +52,18 @@ function assignColumns(events: PositionedEvent[]): void {
 export function positionEventsForDay(
   events: CalendarEvent[],
   dayDate: Date,
+  timeZone: string,
 ): PositionedEvent[] {
-  const timed = events.filter((e) => !e.is_all_day && eventIntersectsDay(e.start_date, e.end_date, dayDate))
-
-  const positioned: PositionedEvent[] = timed
+  const dayKey = toDateKey(dayDate)
+  const positioned: PositionedEvent[] = events
+    .filter((e) => !e.is_all_day && eventCoversDay(e, dayKey))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
     .map((event) => {
-      const startMins = getStartMinutes(event.start_date, dayDate)
-      const durMins = getDurationMinutes(event.start_date, event.end_date, dayDate)
+      const { start, duration } = minutesInDay(event, dayKey, timeZone)
       return {
         event,
-        topPct: (startMins / MINS_IN_DAY) * 100,
-        heightPct: (durMins / MINS_IN_DAY) * 100,
+        topPct: (start / MINS_IN_DAY) * 100,
+        heightPct: (duration / MINS_IN_DAY) * 100,
         leftPct: 0,
         widthPct: 100,
       }
@@ -98,14 +76,13 @@ export function positionEventsForDay(
 export function useWeekPositioning(
   weekDays: Ref<Date[]>,
   events: Ref<CalendarEvent[]>,
+  timeZone: Ref<string>,
 ) {
   const positionedByDay = computed(() =>
     weekDays.value.map((day) => ({
       day,
-      positioned: positionEventsForDay(events.value, day),
-      allDay: events.value.filter(
-        (e) => e.is_all_day && eventIntersectsDay(e.start_date, e.end_date, day),
-      ),
+      positioned: positionEventsForDay(events.value, day, timeZone.value),
+      allDay: events.value.filter((e) => e.is_all_day && eventCoversDay(e, toDateKey(day))),
     })),
   )
 

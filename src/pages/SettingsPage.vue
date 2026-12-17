@@ -7,7 +7,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useToast } from '@/composables/useToast'
 import { authApi } from '@/services/api/auth'
-import { Loader2, CheckSquare, Flame, CalendarDays, FileText, Bookmark, ShoppingCart, Lock, LogOut, Moon, Sun, Pencil, KeyRound, ChevronDown } from 'lucide-vue-next'
+import { TOGGLEABLE_MODULES, type ModuleKey } from '@/constants/modules'
+import { Loader2, LogOut, Moon, Sun, Pencil, KeyRound, ChevronDown } from 'lucide-vue-next'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -91,25 +92,18 @@ async function savePassword() {
   }
 }
 
-const MODULES = [
-  { key: 'tasks',    label: 'Tarefas',    icon: CheckSquare,  description: 'Gerenciador de tarefas e subtarefas' },
-  { key: 'habits',   label: 'Hábitos',    icon: Flame,        description: 'Rastreamento de hábitos diários e streaks' },
-  { key: 'calendar', label: 'Agenda',     icon: CalendarDays, description: 'Eventos e compromissos' },
-  { key: 'notes',    label: 'Notas',      icon: FileText,     description: 'Notas livres com markdown' },
-  { key: 'bookmarks',label: 'Bookmarks',  icon: Bookmark,     description: 'Links e favoritos organizados' },
-  { key: 'purchases',label: 'Compras',    icon: ShoppingCart, description: 'Lista de compras e desejos' },
-  { key: 'vault',    label: 'Cofre',      icon: Lock,         description: 'Senhas e dados sensíveis criptografados' },
-]
+// ── Módulos ──────────────────────────────────────────────────────────────────
+// Lista, ícones e padrões em constants/modules.ts (Preços, Hábitos, Notas e Bookmarks
+// começam ocultos). Ocultar só esconde: menu, barra, busca, "+", atalhos e rotas.
+const savingModule = ref<ModuleKey | null>(null)
 
-const savingModule = ref<string | null>(null)
-
-async function toggleModule(key: string) {
+async function toggleModule(key: ModuleKey) {
+  if (savingModule.value) return
   savingModule.value = key
+  const enabled = !auth.moduleEnabled(key)
   try {
-    const current = (auth.user?.settings as { modules?: Record<string, boolean> })?.modules ?? {}
-    const enabled = current[key] !== false
-    await auth.updateSettings({ modules: { ...current, [key]: !enabled } })
-    toast.success(`Módulo ${!enabled ? 'ativado' : 'desativado'}`)
+    await auth.setModuleEnabled(key, enabled)
+    toast.success(enabled ? 'Módulo ativado' : 'Módulo oculto')
   } catch {
     toast.error('Erro ao salvar configuração')
   } finally {
@@ -291,11 +285,12 @@ async function toggleModule(key: string) {
         Módulos
       </h2>
       <p class="text-[12px] text-muted-foreground mb-4">
-        Finanças e Dashboard são sempre visíveis.
+        Hoje, Assistente e Finanças sempre aparecem. Ocultar um módulo só tira ele do menu, da busca e
+        dos atalhos; nada é apagado.
       </p>
       <div class="bg-card rounded-xl overflow-hidden divide-y divide-border">
         <div
-          v-for="mod in MODULES"
+          v-for="mod in TOGGLEABLE_MODULES"
           :key="mod.key"
           class="flex items-center gap-4 px-4 py-3"
         >
@@ -311,6 +306,9 @@ async function toggleModule(key: string) {
           </div>
           <button
             type="button"
+            role="switch"
+            :aria-checked="auth.moduleEnabled(mod.key)"
+            :aria-label="`Mostrar ${mod.label}`"
             class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0"
             :class="auth.moduleEnabled(mod.key) ? 'bg-primary' : 'bg-muted'"
             :disabled="savingModule === mod.key"

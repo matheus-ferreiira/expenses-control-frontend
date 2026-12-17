@@ -6,7 +6,7 @@ import { ROUTES } from '@/constants/routes'
 import { MODULES as SYSTEM_MODULES } from '@/constants/modules'
 
 /**
- * Trilha de navegação global: Home › Módulo › Página.
+ * Trilha de navegação global: Hoje › Módulo › Página.
  * Derivada do nome da rota — módulos são detectados pelo prefixo do nome
  * (finance-*, prices-*...), a folha pelo mapa de labels abaixo.
  */
@@ -48,7 +48,7 @@ const LEAF_LABELS: Record<string, string> = {
 
 const crumbs = computed<Crumb[]>(() => {
   const name = String(route.name ?? '')
-  const trail: Crumb[] = [{ label: 'Home', route: ROUTES.DASHBOARD }]
+  const trail: Crumb[] = [{ label: 'Hoje', route: ROUTES.DASHBOARD }]
 
   const module_ = MODULES.find((m) => name.startsWith(m.prefix))
   if (module_) trail.push({ label: module_.label, route: module_.root })

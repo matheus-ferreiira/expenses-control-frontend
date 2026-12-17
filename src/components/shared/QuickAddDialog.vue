@@ -9,6 +9,9 @@ import { useShoppingItemStore } from '@/stores/shoppingItems'
 import { useFrequentItems } from '@/features/purchases/composables/useFrequentItems'
 import { useToast } from '@/composables/useToast'
 import { useTransactionFormLauncher } from '@/composables/useTransactionFormLauncher'
+import { useQuickAdd, type QuickAddAction } from '@/composables/useQuickAdd'
+import { useAuthStore } from '@/stores/auth'
+import type { ModuleKey } from '@/constants/modules'
 import { Sheet, SheetContent } from '@ui/sheet'
 import {
   CheckSquare, TrendingDown, TrendingUp, Repeat, CalendarPlus,
@@ -19,9 +22,11 @@ import { isCompletedToday } from '@/features/habits/utils/habitHelpers'
 import { DatePicker } from '@/components/ui/date-picker'
 import type { TransactionType } from '@/types/finance'
 
-type QuickAction = 'expense' | 'income' | 'transfer' | 'task' | 'habit' | 'event' | 'shopping'
+type QuickAction = QuickAddAction
 
 const ui = useUiStore()
+const auth = useAuthStore()
+const { takeRequestedAction } = useQuickAdd()
 const taskStore = useTaskStore()
 const habitStore = useHabitStore()
 const calendarStore = useCalendarStore()
@@ -38,8 +43,20 @@ const open = computed({
 const action = ref<QuickAction | null>(null)
 const submitting = ref(false)
 
+let resetTimer: ReturnType<typeof setTimeout> | undefined
+
 watch(open, (val) => {
-  if (val && !habitStore.habits.length) habitStore.fetchHabits()
+  if (!val) {
+    // Fechou por qualquer caminho (Esc, toque fora, arrastar, concluir): a próxima abertura
+    // começa no menu, não no último formulário
+    resetTimer = setTimeout(resetAll, 300)
+    return
+  }
+  clearTimeout(resetTimer)
+  if (auth.moduleEnabled('habits') && !habitStore.habits.length) habitStore.fetchHabits()
+  // Aberto já num formulário (ex.: "Nova tarefa" na busca)
+  const requested = takeRequestedAction()
+  if (requested && visibleActions.value.some((a) => a.id === requested)) selectAction(requested)
 })
 
 function selectAction(a: QuickAction) {
@@ -61,12 +78,14 @@ function goBack() {
 
 function close() {
   open.value = false
-  setTimeout(() => {
-    action.value = null
-    resetTaskForm()
-    resetEventForm()
-    resetShoppingForm()
-  }, 300)
+}
+
+function resetAll() {
+  action.value = null
+  resetTaskForm()
+  resetEventForm()
+  resetShoppingForm()
+  selectedHabits.value = new Set()
 }
 
 // ── Task form ────────────────────────────────────────────────────────────────
@@ -236,16 +255,29 @@ async function submitEvent() {
   }
 }
 
-// Chips cinza sólido + cor do módulo SÓ no ícone (lei do design system — sem tint /N)
-const QUICK_ACTIONS = [
-  { id: 'task' as QuickAction, label: 'Nova tarefa', desc: 'Item para sua lista', icon: CheckSquare, bgClass: 'bg-muted', iconClass: 'text-accent-blue' },
-  { id: 'expense' as QuickAction, label: 'Nova despesa', desc: 'Registre um gasto', icon: TrendingDown, bgClass: 'bg-muted', iconClass: 'text-destructive' },
-  { id: 'income' as QuickAction, label: 'Nova receita', desc: 'Registre uma entrada', icon: TrendingUp, bgClass: 'bg-muted', iconClass: 'text-success' },
-  { id: 'shopping' as QuickAction, label: 'Item de compra', desc: 'Adicionar à lista do mercado', icon: ShoppingCart, bgClass: 'bg-muted', iconClass: 'text-accent-lime' },
-  { id: 'transfer' as QuickAction, label: 'Transferência', desc: 'Mover entre contas', icon: ArrowLeftRight, bgClass: 'bg-muted', iconClass: 'text-muted-foreground' },
-  { id: 'habit' as QuickAction, label: 'Marcar hábito', desc: 'Concluir hábito de hoje', icon: Repeat, bgClass: 'bg-muted', iconClass: 'text-accent-orange' },
-  { id: 'event' as QuickAction, label: 'Novo evento', desc: 'Adicionar à agenda', icon: CalendarPlus, bgClass: 'bg-muted', iconClass: 'text-accent-violet' },
+// Chips cinza sólido + cor do módulo SÓ no ícone (lei do design system — sem tint /N).
+// Finanças primeiro (módulo principal); opções de módulos ocultos não aparecem.
+const QUICK_ACTIONS: {
+  id: QuickAction
+  label: string
+  desc: string
+  icon: typeof CheckSquare
+  bgClass: string
+  iconClass: string
+  module: ModuleKey | null
+}[] = [
+  { id: 'expense', label: 'Nova despesa', desc: 'Registre um gasto', icon: TrendingDown, bgClass: 'bg-muted', iconClass: 'text-destructive', module: null },
+  { id: 'income', label: 'Nova receita', desc: 'Registre uma entrada', icon: TrendingUp, bgClass: 'bg-muted', iconClass: 'text-success', module: null },
+  { id: 'transfer', label: 'Transferência', desc: 'Mover entre contas', icon: ArrowLeftRight, bgClass: 'bg-muted', iconClass: 'text-muted-foreground', module: null },
+  { id: 'task', label: 'Nova tarefa', desc: 'Item para sua lista', icon: CheckSquare, bgClass: 'bg-muted', iconClass: 'text-accent-blue', module: 'tasks' },
+  { id: 'event', label: 'Novo evento', desc: 'Adicionar à agenda', icon: CalendarPlus, bgClass: 'bg-muted', iconClass: 'text-accent-violet', module: 'calendar' },
+  { id: 'shopping', label: 'Item de compra', desc: 'Adicionar à lista do mercado', icon: ShoppingCart, bgClass: 'bg-muted', iconClass: 'text-accent-lime', module: 'purchases' },
+  { id: 'habit', label: 'Marcar hábito', desc: 'Concluir hábito de hoje', icon: Repeat, bgClass: 'bg-muted', iconClass: 'text-accent-orange', module: 'habits' },
 ]
+
+const visibleActions = computed(() =>
+  QUICK_ACTIONS.filter((a) => a.module === null || auth.moduleEnabled(a.module)),
+)
 </script>
 
 <template>
@@ -262,7 +294,7 @@ const QUICK_ACTIONS = [
           <p class="text-[12px] text-muted-foreground mt-0.5">O que você quer registrar agora?</p>
         </div>
         <ul class="px-2 pb-6 divide-y divide-border">
-          <li v-for="a in QUICK_ACTIONS" :key="a.id">
+          <li v-for="a in visibleActions" :key="a.id">
             <button
               class="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-left min-h-[56px] transition-colors hover:bg-muted"
               @click="selectAction(a.id)">

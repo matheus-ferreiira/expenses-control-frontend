@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
 import { useKeyboardShortcut } from '@/composables/useKeyboardShortcut'
 import { useTransactionFormLauncher } from '@/composables/useTransactionFormLauncher'
 import AppSidebar from '@/components/shared/AppSidebar.vue'
@@ -9,10 +10,14 @@ import CommandPalette from '@/components/shared/CommandPalette.vue'
 import QuickAddDialog from '@/components/shared/QuickAddDialog.vue'
 import TransactionFormDialog from '@/features/finance/components/TransactionFormDialog.vue'
 import { Sheet, SheetContent } from '@ui/sheet'
-import { Search, LayoutDashboard, Calendar, DollarSign, AlignJustify, Plus } from 'lucide-vue-next'
+import {
+  Search, LayoutDashboard, CalendarDays, CheckSquare, ShoppingCart, MessageCircle, Wallet, Menu, Plus,
+} from 'lucide-vue-next'
 import { ROUTES } from '@/constants/routes'
+import { moduleForRoute, type ModuleKey } from '@/constants/modules'
 
 const ui = useUiStore()
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 useKeyboardShortcut()
@@ -30,48 +35,59 @@ function openQuickAdd() {
   ui.quickAddOpen = true
 }
 
-const bottomNavLeft = [
-  { icon: LayoutDashboard, label: 'Hoje', route: ROUTES.DASHBOARD },
-  { icon: Calendar, label: 'Tarefas', route: ROUTES.TASKS },
-] as const
-
-const bottomNavRight = [
-  { icon: DollarSign, label: 'Finanças', route: ROUTES.FINANCE },
-] as const
-
-/** Active: match exact route OR prefix for sub-routes (finance/*) */
-function isNavActive(routeName: string) {
-  const current = String(route.name)
-  if (routeName === ROUTES.FINANCE) return current.startsWith('finance')
-  if (routeName === ROUTES.TASKS) return current.startsWith('task')
-  if (routeName === ROUTES.HABITS) return current.startsWith('habit')
-  return current === routeName
+// ── Barra inferior (abaixo de lg): Hoje · 2º atalho · "+" · Finanças · Mais ──
+interface BottomTab {
+  icon: Component
+  label: string
+  route: string
 }
+
+// 2º atalho: o primeiro módulo visível desta lista (Agenda por padrão); o resto fica em "Mais"
+const SECOND_TAB_CANDIDATES: (BottomTab & { module: ModuleKey | null })[] = [
+  { icon: CalendarDays, label: 'Agenda', route: ROUTES.CALENDAR, module: 'calendar' },
+  { icon: CheckSquare, label: 'Tarefas', route: ROUTES.TASKS, module: 'tasks' },
+  { icon: ShoppingCart, label: 'Compras', route: ROUTES.PURCHASES, module: 'purchases' },
+  { icon: MessageCircle, label: 'Assistente', route: ROUTES.ASSISTANT, module: null },
+]
+
+const bottomNavLeft = computed<BottomTab[]>(() => [
+  { icon: LayoutDashboard, label: 'Hoje', route: ROUTES.DASHBOARD },
+  SECOND_TAB_CANDIDATES.find((t) => t.module === null || auth.moduleEnabled(t.module))!,
+])
+
+const bottomNavRight: BottomTab[] = [
+  { icon: Wallet, label: 'Finanças', route: ROUTES.FINANCE },
+]
+
+/** Aba ativa: a rota atual pertence ao módulo da aba (finance-*, habit-detail…) */
+function isNavActive(routeName: string) {
+  const current = String(route.name ?? '')
+  return current === routeName || moduleForRoute(current)?.root === routeName
+}
+
+/** "Mais" fica ativo nas telas que não têm aba própria */
+const moreActive = computed(
+  () => ![...bottomNavLeft.value, ...bottomNavRight].some((t) => isNavActive(t.route)),
+)
 
 function navTo(routeName: string) {
   router.push({ name: routeName })
 }
 
-/** Dynamic mobile header title based on current route */
-const mobileHeaderTitle = computed(() => {
-  const name = String(route.name)
-  if (name.startsWith('finance')) return 'Finanças'
-  if (name === ROUTES.DASHBOARD) return 'Hoje'
-  if (name === ROUTES.ASSISTANT) return 'Assistente'
-  if (name.startsWith('task')) return 'Tarefas'
-  if (name.startsWith('habit')) return 'Mais'
-  if (name === ROUTES.CALENDAR) return 'Calendário'
-  if (name === ROUTES.REPORTS) return 'Relatórios'
-  if (name === ROUTES.NOTES) return 'Notas'
-  return 'Vault'
-})
+/** Título da barra superior no celular: nome do módulo da página */
+const mobileHeaderTitle = computed(
+  () => moduleForRoute(String(route.name ?? ''))?.label ?? 'VaultOS',
+)
 </script>
 
 <template>
   <div class="min-h-screen bg-background flex">
 
-    <!-- ─── Desktop sidebar (md+) ─────────────────────────────── -->
-    <div class="hidden md:flex fixed inset-y-0 left-0 z-40">
+    <!-- Um só ponto de corte (lg, igual à Visão Geral): abaixo dele, barra superior + barra
+         inferior + "Mais"; a partir dele, sidebar. Antes, entre 768 e 1023px apareciam os dois. -->
+
+    <!-- ─── Desktop sidebar (lg+) ─────────────────────────────── -->
+    <div class="hidden lg:flex fixed inset-y-0 left-0 z-40">
       <AppSidebar
         :open="ui.sidebarOpen"
         @toggle="ui.toggleSidebar"
@@ -100,10 +116,10 @@ const mobileHeaderTitle = computed(() => {
     <!-- ─── Main area ─────────────────────────────────────────── -->
     <div
       class="flex flex-col flex-1 min-w-0 min-h-screen transition-[margin] duration-300 ease-in-out"
-      :class="ui.sidebarOpen ? 'md:ml-72' : 'md:ml-14'"
+      :class="ui.sidebarOpen ? 'lg:ml-72' : 'lg:ml-14'"
     >
-      <!-- Mobile top bar (only on small screens) -->
-      <div class="md:hidden flex items-center h-11 px-4 shrink-0">
+      <!-- Mobile top bar (below lg) -->
+      <div class="lg:hidden flex items-center h-11 px-4 shrink-0">
         <div class="flex items-center gap-1.5 shrink-0">
           <span class="text-[15px] font-semibold text-foreground tracking-tight select-none">Vault</span>
           <span class="text-[9px] font-medium tracking-widest uppercase leading-none px-1 py-0.5 rounded  select-none text-muted-foreground border-border">Beta</span>
@@ -118,7 +134,7 @@ const mobileHeaderTitle = computed(() => {
       </div>
 
       <!-- Page content — extra bottom padding on mobile for bottom nav -->
-      <main class="flex-1 overflow-auto pb-[64px] md:pb-0">
+      <main class="flex-1 overflow-auto pb-[64px] lg:pb-0">
         <!-- Transição de rota via animation + :key — <Transition> exigiria raiz única,
              e várias páginas têm sheets como irmãos no root do template -->
         <RouterView v-slot="{ Component }">
@@ -179,12 +195,15 @@ const mobileHeaderTitle = computed(() => {
           {{ item.label }}
         </button>
 
-        <!-- "Mais" — opens mobile sidebar -->
+        <!-- "Mais" — abre o menu completo (sidebar mobile); ativo nas telas sem aba própria -->
         <button
-          class="flex flex-col items-center justify-center gap-0.5 h-full text-[10px] min-h-[56px] transition-colors border-t-2 border-transparent text-muted-foreground font-medium"
+          class="flex flex-col items-center justify-center gap-0.5 h-full text-[10px] min-h-[56px] transition-colors border-t-2"
+          :class="moreActive
+            ? 'border-primary text-primary font-semibold'
+            : 'border-transparent text-muted-foreground font-medium'"
           @click="mobileMenuOpen = true"
         >
-          <AlignJustify :size="20" :stroke-width="1.75" />
+          <Menu :size="20" :stroke-width="moreActive ? 2.25 : 1.75" />
           Mais
         </button>
       </div>

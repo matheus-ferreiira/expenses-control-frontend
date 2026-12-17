@@ -15,6 +15,8 @@ export const API_ENDPOINTS = {
   TASKS: {
     BASE: `${API_BASE}/tasks`,
     DETAIL: (id: string) => `${API_BASE}/tasks/${id}`,
+    COMPLETE: (id: string) => `${API_BASE}/tasks/${id}/complete`,
+    REOPEN: (id: string) => `${API_BASE}/tasks/${id}/reopen`,
     ARCHIVE: (id: string) => `${API_BASE}/tasks/${id}/archive`,
     REORDER: `${API_BASE}/tasks/reorder`,
     RECURRENCE_HISTORY: (id: string) => `${API_BASE}/tasks/${id}/recurrence-history`,

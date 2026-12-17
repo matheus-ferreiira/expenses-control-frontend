@@ -1,102 +1,189 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { Plus, Search, PanelLeft, X } from 'lucide-vue-next'
-import { Button } from '@ui/button'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { Plus, Search, X, ChevronDown, AlertCircle, FileText } from 'lucide-vue-next'
 import { Skeleton } from '@ui/skeleton'
-import { Sheet, SheetContent } from '@ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@ui/sheet'
 import NotesSidebar from '@/features/notes/components/NotesSidebar.vue'
 import NoteListItem from '@/features/notes/components/NoteListItem.vue'
 import NotesEditor from '@/features/notes/components/NotesEditor.vue'
 import { useNoteStore } from '@/stores/notes'
 import { useDebounce } from '@/composables/useDebounce'
-import type { Note } from '@/types/notes'
-import type { NoteViewId } from '@/types/notes'
+import { useToast } from '@/composables/useToast'
+import type { CreateNotePayload, Note, NoteViewId } from '@/types/notes'
 
 const store = useNoteStore()
-const mobileLeftOpen = ref(false)
-const searchOpen = ref(false)
-const searchQuery = ref('')
-const debouncedSearch = useDebounce(searchQuery, 300)
+const toast = useToast()
 
-// Persisted state
 const VIEW_KEY = 'notes:selectedView'
-const selectedView = ref<NoteViewId>(
-  (localStorage.getItem(VIEW_KEY) as NoteViewId) ?? 'all',
-)
-watch(selectedView, (v) => localStorage.setItem(VIEW_KEY, v))
 
-const activeNoteId = ref<string | null>(null)
+function readStoredView(): NoteViewId {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY)
+    if (stored === 'all' || stored === 'favorites' || stored === 'pinned' || stored === 'archived') {
+      return stored
+    }
+    if (stored?.startsWith('tag:')) return stored as NoteViewId
+  } catch {
+    // Storage blocked: start on "Todas".
+  }
+  return 'all'
+}
 
-// Filter by view
-const filteredByView = computed(() => {
-  const all = store.notes
-  switch (selectedView.value) {
-    case 'favorites':
-      return all.filter((n) => n.is_favorite && !n.is_archived)
-    case 'pinned':
-      return all.filter((n) => n.is_pinned && !n.is_archived)
-    case 'archived':
-      return all.filter((n) => n.is_archived)
-    default:
-      if (selectedView.value.startsWith('tag:')) {
-        const tagId = selectedView.value.slice(4)
-        return all.filter((n) => !n.is_archived && n.tags.some((t) => t.id === tagId))
-      }
-      return all.filter((n) => !n.is_archived)
+const selectedView = ref<NoteViewId>(readStoredView())
+watch(selectedView, (view) => {
+  try {
+    localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // Not critical.
   }
 })
 
-// Apply search
-const displayNotes = computed(() => {
-  const q = debouncedSearch.value.toLowerCase().trim()
-  if (!q) return filteredByView.value
-  return filteredByView.value.filter(
-    (n) =>
-      n.title.toLowerCase().includes(q) ||
-      (n.content ?? '').toLowerCase().includes(q),
-  )
+const viewsSheetOpen = ref(false)
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const debouncedSearch = useDebounce(searchQuery, 300)
+const searchInput = ref<HTMLInputElement | null>(null)
+const creating = ref(false)
+
+const activeNote = computed(() => store.current)
+
+const viewLabel = computed(() => {
+  const view = selectedView.value
+  if (view === 'favorites') return 'Favoritas'
+  if (view === 'pinned') return 'Fixadas'
+  if (view === 'archived') return 'Arquivadas'
+  if (view.startsWith('tag:')) {
+    const tag = store.tags.find((t) => t.id === view.slice(4))
+    return tag ? `Tag: ${tag.name}` : 'Tag'
+  }
+  return 'Todas as notas'
 })
 
-const activeNote = computed(() =>
-  store.notes.find((n) => n.id === activeNoteId.value) ?? null,
-)
+const countLabel = computed(() => {
+  const n = store.total
+  const noun = n === 1 ? 'nota' : 'notas'
+  return store.search ? `${n} ${noun} com "${store.search}"` : `${n} ${noun}`
+})
 
-async function createNote() {
-  const note = await store.createNote({ title: '', content: '' })
-  activeNoteId.value = note.id
-  // Switch to all view when creating
-  selectedView.value = 'all'
+const emptyTitle = computed(() => {
+  if (store.search) return 'Nada encontrado'
+  if (selectedView.value === 'favorites') return 'Sem favoritas'
+  if (selectedView.value === 'pinned') return 'Sem fixadas'
+  if (selectedView.value === 'archived') return 'Sem arquivadas'
+  if (selectedView.value.startsWith('tag:')) return 'Nenhuma nota com essa tag'
+  return 'Nenhuma nota ainda'
+})
+
+const emptyText = computed(() => {
+  if (store.search) return 'A busca olha o título e o texto de todas as notas desta lista.'
+  if (selectedView.value === 'archived') return 'Notas arquivadas aparecem aqui.'
+  if (selectedView.value === 'all') return 'Toque em + para escrever a primeira.'
+  return 'Toque em + para criar uma aqui.'
+})
+
+function load() {
+  return store.fetchNotes({ view: selectedView.value, search: debouncedSearch.value })
+}
+
+watch([selectedView, debouncedSearch], () => {
+  void load()
+})
+
+/** Three panes from `sm`; below that, list and editor take turns on the whole screen. */
+function isWideScreen() {
+  return window.matchMedia('(min-width: 640px)').matches
+}
+
+function pickView(view: NoteViewId) {
+  selectedView.value = view
+  viewsSheetOpen.value = false
 }
 
 function selectNote(note: Note) {
-  activeNoteId.value = note.id
+  store.select(note)
 }
 
-function handleDeleted(id: string) {
-  if (activeNoteId.value === id) activeNoteId.value = null
+function closeNote() {
+  store.select(null)
+}
+
+async function openSearch() {
+  searchOpen.value = true
+  await nextTick()
+  searchInput.value?.focus()
+}
+
+function closeSearch() {
+  searchOpen.value = false
+  searchQuery.value = ''
+}
+
+async function focusTitle() {
+  await nextTick()
+  document.querySelector<HTMLInputElement>('input[aria-label="Título da nota"]')?.focus()
+}
+
+/** New note in the current view: favorite, pinned or with the tag being viewed. */
+async function createNote() {
+  if (creating.value) return
+  creating.value = true
+  const view = selectedView.value
+  const payload: CreateNotePayload = { title: '', content: '' }
+  if (view === 'favorites') payload.is_favorite = true
+  else if (view === 'pinned') payload.is_pinned = true
+  else if (view.startsWith('tag:')) payload.tag_ids = [view.slice(4)]
+  try {
+    await store.createNote(payload)
+    if (view === 'archived') selectedView.value = 'all'
+    if (searchQuery.value) closeSearch()
+    void focusTitle()
+  } catch {
+    toast.error('Não foi possível criar a nota')
+  } finally {
+    creating.value = false
+  }
+}
+
+async function loadMore() {
+  const ok = await store.loadMore()
+  if (!ok) toast.error('Não foi possível carregar mais notas')
 }
 
 function handleArchived(id: string) {
-  if (activeNoteId.value === id) activeNoteId.value = null
+  if (store.current?.id === id) closeNote()
 }
 
-// Keyboard shortcut: C to create, Escape to close search
+// C creates a note (outside text fields and dialogs); Esc closes the search.
 function onKeyDown(e: KeyboardEvent) {
-  const tag = (e.target as HTMLElement).tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA') return
-  if (e.key === 'c' || e.key === 'C') createNote()
+  const target = e.target as HTMLElement | null
   if (e.key === 'Escape' && searchOpen.value) {
-    searchOpen.value = false
-    searchQuery.value = ''
+    closeSearch()
+    return
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+  if (!target || target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+  if (target.closest('[role="dialog"]')) return
+  if (e.key === 'c' || e.key === 'C') {
+    e.preventDefault()
+    void createNote()
   }
 }
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeyDown)
-  await Promise.all([store.fetchNotes(), store.fetchTags()])
-  // Auto-select first note
-  if (!activeNoteId.value && store.activeNotes.length > 0) {
-    activeNoteId.value = store.activeNotes[0]?.id ?? null
+  store.select(null)
+  await Promise.all([load(), store.fetchTags()])
+
+  // A saved tag view whose tag no longer exists falls back to "Todas".
+  const view = selectedView.value
+  if (view.startsWith('tag:') && !store.tags.some((t) => t.id === view.slice(4))) {
+    selectedView.value = 'all'
+    return
+  }
+
+  // On wide screens the editor is always visible, so open the first note.
+  if (isWideScreen() && !store.current && store.notes.length > 0) {
+    store.select(store.notes[0] ?? null)
   }
 })
 
@@ -104,171 +191,164 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 </script>
 
 <template>
-  <div class="flex overflow-hidden h-[calc(100dvh-3rem)] md:h-dvh">
+  <!-- Phone: top bar (2.75rem) and bottom nav (64px) are outside; the bottom nav stays until lg. -->
+  <div class="flex overflow-hidden h-[calc(100dvh-2.75rem-64px)] md:h-[calc(100dvh-64px)] lg:h-dvh">
+    <!-- Views (wide screens) -->
+    <aside class="hidden sm:flex flex-col w-[180px] shrink-0 border-r border-border">
+      <NotesSidebar
+        :selected-view="selectedView"
+        :tags="store.tags"
+        @update:selected-view="selectedView = $event"
+      />
+    </aside>
 
-    <!-- Sidebar — desktop -->
-    <NotesSidebar
-      class="hidden sm:flex"
-      :selected-view="selectedView"
-      :tags="store.tags"
-      @update:selected-view="selectedView = $event"
-    />
-
-    <!-- Sidebar — mobile Sheet -->
-    <Sheet v-model:open="mobileLeftOpen">
-      <SheetContent side="left" class="p-0 w-[200px]">
-        <NotesSidebar
-          :selected-view="selectedView"
-          :tags="store.tags"
-          @update:selected-view="(v) => { selectedView = v; mobileLeftOpen = false }"
-        />
-      </SheetContent>
-    </Sheet>
-
-    <!-- Notes list column -->
-    <div
-      class="flex flex-col shrink-0 overflow-hidden"
-      :class="activeNote ? 'hidden sm:flex sm:w-[260px]' : 'flex-1 sm:w-[260px]'"
-      style="border-right: 1px solid hsl(var(--border) / 0.4)"
+    <!-- List -->
+    <section
+      class="flex-col min-w-0 overflow-hidden sm:w-[280px] sm:shrink-0 sm:flex sm:border-r sm:border-border"
+      :class="activeNote ? 'hidden' : 'flex flex-1 sm:flex-none'"
+      aria-label="Lista de notas"
     >
-
-      <!-- List header -->
-      <div class="flex flex-col shrink-0">
-        <!-- Top bar -->
-        <div
-          class="flex items-center justify-between px-3 py-2.5 border-b"
-          style="border-color: hsl(var(--border) / 0.4)"
-        >
-          <!-- Mobile: sidebar toggle -->
+      <!-- Header -->
+      <div class="shrink-0 border-b border-border">
+        <div class="flex items-center justify-between gap-2 pl-4 pr-2 sm:pl-3 py-1.5">
+          <!-- Phone: current view, opens the views sheet -->
           <button
-            class="sm:hidden flex items-center justify-center w-7 h-7 rounded-md"
-            style="color: hsl(var(--muted-foreground) / 0.5)"
-            @click="mobileLeftOpen = true"
+            type="button"
+            class="sm:hidden flex items-center gap-1 min-h-[44px] min-w-0 text-[15px] font-semibold text-foreground"
+            :aria-expanded="viewsSheetOpen"
+            @click="viewsSheetOpen = true"
           >
-            <PanelLeft :size="14" />
+            <span class="truncate">{{ viewLabel }}</span>
+            <ChevronDown :size="16" class="shrink-0 text-muted-foreground" />
           </button>
 
-          <!-- Page title on desktop -->
-          <div class="hidden sm:block">
-            <p class="text-[9px] font-semibold uppercase tracking-[0.12em]" style="color: hsl(var(--muted-foreground) / 0.35)">
-              Pessoal
-            </p>
-            <h1 class="text-[14px] font-semibold text-foreground leading-none">Notas</h1>
+          <!-- Wide screens: title + view -->
+          <div class="hidden sm:block min-w-0">
+            <h1 class="text-[14px] font-semibold text-foreground leading-tight">Notas</h1>
+            <p class="text-[11px] text-muted-foreground truncate">{{ viewLabel }}</p>
           </div>
 
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-0.5 shrink-0">
             <button
-              class="flex items-center justify-center w-7 h-7 rounded-md transition-base"
-              style="color: hsl(var(--muted-foreground) / 0.5)"
-              title="Buscar notas"
-              @mouseenter="(e) => (e.currentTarget as HTMLElement).style.color = 'hsl(var(--foreground))'"
-              @mouseleave="(e) => (e.currentTarget as HTMLElement).style.color = 'hsl(var(--muted-foreground) / 0.5)'"
-              @click="searchOpen = !searchOpen; searchQuery = ''"
+              type="button"
+              class="size-10 sm:size-8 grid place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-base"
+              :aria-label="searchOpen ? 'Fechar busca' : 'Buscar notas'"
+              :title="searchOpen ? 'Fechar busca' : 'Buscar notas'"
+              @click="searchOpen ? closeSearch() : openSearch()"
             >
-              <X v-if="searchOpen" :size="13" />
-              <Search v-else :size="13" />
+              <X v-if="searchOpen" :size="16" />
+              <Search v-else :size="16" />
             </button>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-7 h-7"
+            <button
+              type="button"
+              class="size-10 sm:size-8 grid place-items-center rounded-md text-primary hover:bg-muted transition-base disabled:opacity-40"
+              aria-label="Nova nota"
               title="Nova nota (C)"
+              :disabled="creating"
               @click="createNote"
             >
-              <Plus :size="14" />
-            </Button>
+              <Plus :size="18" />
+            </button>
           </div>
         </div>
 
-        <!-- Search bar -->
-        <div v-if="searchOpen" class="px-3 py-2 border-b" style="border-color: hsl(var(--border) / 0.4)">
+        <!-- Search -->
+        <div v-if="searchOpen" class="px-3 pb-2">
           <input
+            ref="searchInput"
             v-model="searchQuery"
-            type="text"
-            placeholder="Buscar notas…"
-            autofocus
-            class="w-full bg-transparent outline-none text-[12.5px] text-foreground placeholder:text-muted-foreground"
+            type="search"
+            placeholder="Buscar no título e no texto…"
+            aria-label="Buscar notas"
+            class="w-full h-10 sm:h-8 rounded-md bg-muted px-3 outline-none text-[16px] sm:text-[12.5px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary"
           />
         </div>
 
-        <!-- Count -->
-        <div class="px-3 py-1.5 border-b" style="border-color: hsl(var(--border) / 0.3)">
-          <span class="text-[10px]" style="color: hsl(var(--muted-foreground) / 0.3)">
-            {{ displayNotes.length }} {{ displayNotes.length === 1 ? 'nota' : 'notas' }}
-          </span>
-        </div>
+        <p class="px-4 sm:px-3 pb-1.5 text-[11px] text-muted-foreground tabular-nums truncate">
+          <template v-if="store.loading && store.notes.length === 0">Carregando…</template>
+          <template v-else>{{ countLabel }}</template>
+        </p>
       </div>
 
-      <!-- Notes list -->
+      <!-- Notes -->
       <div class="flex-1 overflow-y-auto">
-        <!-- Loading -->
-        <div v-if="store.loading" class="px-3 py-4 flex flex-col gap-2">
+        <div v-if="store.loading && store.notes.length === 0" class="px-3 py-4 flex flex-col gap-2">
           <Skeleton v-for="i in 5" :key="i" class="h-[60px] rounded-md" />
         </div>
 
-        <!-- Empty state -->
         <div
-          v-else-if="displayNotes.length === 0"
-          class="flex flex-col items-center justify-center py-10 px-4 text-center select-none"
+          v-else-if="store.error && store.notes.length === 0"
+          class="flex flex-col items-center justify-center py-10 px-6 text-center"
         >
-          <p class="text-[12px] font-medium mb-1" style="color: hsl(var(--foreground) / 0.45)">
-            <template v-if="debouncedSearch">Sem resultados</template>
-            <template v-else-if="selectedView === 'favorites'">Sem favoritas</template>
-            <template v-else-if="selectedView === 'pinned'">Sem fixadas</template>
-            <template v-else-if="selectedView === 'archived'">Sem arquivadas</template>
-            <template v-else>Nenhuma nota ainda</template>
-          </p>
-          <p v-if="debouncedSearch" class="text-[11px]" style="color: hsl(var(--muted-foreground) / 0.3)">
-            "{{ debouncedSearch }}"
-          </p>
-          <button
-            v-if="!debouncedSearch && selectedView === 'all'"
-            class="mt-3 text-[11px] font-medium transition-base"
-            style="color: hsl(var(--primary) / 0.6)"
-            @mouseenter="(e) => (e.currentTarget as HTMLElement).style.color = 'hsl(var(--primary))'"
-            @mouseleave="(e) => (e.currentTarget as HTMLElement).style.color = 'hsl(var(--primary) / 0.6)'"
-            @click="createNote"
-          >
-            Criar primeira nota →
+          <div class="size-12 rounded-2xl bg-muted grid place-items-center mb-3">
+            <AlertCircle :size="20" class="text-destructive" />
+          </div>
+          <p class="text-[15px] font-semibold text-foreground">{{ store.error }}</p>
+          <button type="button" class="mt-3 text-[12px] font-medium text-primary" @click="load()">
+            Tentar novamente
           </button>
         </div>
 
-        <!-- Notes -->
+        <div
+          v-else-if="store.notes.length === 0"
+          class="flex flex-col items-center justify-center py-10 px-6 text-center select-none"
+        >
+          <div class="size-12 rounded-2xl bg-muted grid place-items-center mb-3 text-muted-foreground">
+            <FileText :size="20" />
+          </div>
+          <p class="text-[15px] font-semibold text-foreground">{{ emptyTitle }}</p>
+          <p class="mt-1 text-[13px] text-muted-foreground">{{ emptyText }}</p>
+        </div>
+
         <template v-else>
-          <NoteListItem
-            v-for="note in displayNotes"
-            :key="note.id"
-            :note="note"
-            :active="note.id === activeNoteId"
-            @select="selectNote"
-          />
+          <div class="divide-y divide-border">
+            <NoteListItem
+              v-for="note in store.notes"
+              :key="note.id"
+              :note="note"
+              :active="note.id === activeNote?.id"
+              @select="selectNote"
+            />
+          </div>
+          <button
+            v-if="store.hasMore"
+            type="button"
+            class="w-full py-3 sm:py-2.5 border-t border-border text-[12px] font-medium text-primary hover:bg-muted/50 transition-base disabled:opacity-40"
+            :disabled="store.loadingMore"
+            @click="loadMore"
+          >
+            {{ store.loadingMore ? 'Carregando…' : `Carregar mais (${store.notes.length} de ${store.total})` }}
+          </button>
         </template>
       </div>
-    </div>
+    </section>
 
-    <!-- Editor column -->
-    <div
-      class="flex-1 min-w-0 overflow-hidden flex flex-col"
+    <!-- Editor -->
+    <section
+      class="flex-1 min-w-0 overflow-hidden flex-col"
       :class="activeNote ? 'flex' : 'hidden sm:flex'"
+      aria-label="Nota aberta"
     >
-      <!-- Mobile back button -->
-      <div v-if="activeNote" class="sm:hidden flex items-center px-3 py-2 border-b" style="border-color: hsl(var(--border) / 0.4)">
-        <button
-          class="flex items-center gap-1.5 text-[12px]"
-          style="color: hsl(var(--muted-foreground) / 0.6)"
-          @click="activeNoteId = null"
-        >
-          ← Notas
-        </button>
-      </div>
-
       <NotesEditor
         :note="activeNote"
         :all-tags="store.tags"
-        @deleted="handleDeleted"
         @archived="handleArchived"
+        @back="closeNote"
       />
-    </div>
+    </section>
 
+    <!-- Views (phone) -->
+    <Sheet v-model:open="viewsSheetOpen">
+      <SheetContent side="bottom" class="rounded-t-2xl p-0 max-w-lg mx-auto max-h-[85vh] overflow-y-auto">
+        <div class="mx-auto mt-3 h-1 w-10 rounded-full bg-border" />
+        <SheetHeader class="text-left px-5 pt-3">
+          <SheetTitle class="text-[15px]">Ver notas</SheetTitle>
+          <SheetDescription class="text-[12px]">Escolha a lista ou uma tag.</SheetDescription>
+        </SheetHeader>
+        <div class="px-3 pb-6">
+          <NotesSidebar :selected-view="selectedView" :tags="store.tags" @update:selected-view="pickView" />
+        </div>
+      </SheetContent>
+    </Sheet>
   </div>
 </template>

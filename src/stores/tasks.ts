@@ -3,7 +3,6 @@ import { defineStore } from 'pinia'
 import { tasksApi } from '@/services/api/tasks'
 import type {
   Task,
-  TaskLabel,
   TaskStatus,
   Subtask,
   CreateTaskPayload,
@@ -11,9 +10,13 @@ import type {
   TaskFilters,
 } from '@/types/tasks'
 
+/** Máximo por página aceito pelo backend: as tarefas em aberto são buscadas página a página até o fim. */
+const OPEN_PAGE_SIZE = 500
+/** Concluídas: só as mais recentes (a aba Concluídas e o resumo do dia não precisam do histórico todo). */
+const COMPLETED_LIMIT = 100
+
 export const useTaskStore = defineStore('tasks', () => {
   const tasks = ref<Task[]>([])
-  const labels = ref<TaskLabel[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const total = ref(0)
@@ -75,20 +78,96 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   })
 
+  // ── Carregamento ───────────────────────────────────────────────────────────
+  // Pendentes e atrasadas nunca podem ficar de fora: as em aberto vêm inteiras (todas as páginas).
+  // Das concluídas vêm as 100 mais recentes + as de hoje (para o resumo do dia bater).
+
+  type ExtraFilters = Pick<TaskFilters, 'priority' | 'label_id' | 'list_id' | 'due_date' | 'search' | 'archived'>
+
+  // Status, página e ordem são do carregamento; o chamador só pode restringir (lista, busca…)
+  function extraFilters(filters?: TaskFilters): ExtraFilters {
+    if (!filters) return {}
+    const { priority, label_id, list_id, due_date, search, archived } = filters
+    return { priority, label_id, list_id, due_date, search, archived }
+  }
+
+  async function loadAllOpen(extra: ExtraFilters = {}): Promise<Task[]> {
+    const all: Task[] = []
+    let page = 1
+    let lastPage = 1
+    do {
+      const { data, meta } = await tasksApi.list({ ...extra, open: 1, per_page: OPEN_PAGE_SIZE, page })
+      all.push(...data)
+      lastPage = meta.last_page
+      page++
+    } while (page <= lastPage)
+    return all
+  }
+
+  async function loadTasks(extra: ExtraFilters = {}): Promise<Task[]> {
+    const [open, recentDone, doneToday] = await Promise.all([
+      loadAllOpen(extra),
+      tasksApi.list({
+        ...extra,
+        status: 'completed',
+        sort_by: 'completed_at',
+        sort_direction: 'desc',
+        per_page: COMPLETED_LIMIT,
+      }),
+      tasksApi.list({ ...extra, status: 'completed', period: 'today', per_page: OPEN_PAGE_SIZE }),
+    ])
+    const byId = new Map<string, Task>()
+    for (const t of [...open, ...recentDone.data, ...doneToday.data]) byId.set(t.id, t)
+    return [...byId.values()]
+  }
+
+  // Ignora respostas antigas quando dois carregamentos se cruzam (tela + painel)
+  let fetchSeq = 0
+
   async function fetchTasks(filters?: TaskFilters) {
+    const seq = ++fetchSeq
     loading.value = true
     error.value = null
     try {
-      const merged: TaskFilters = { per_page: 200, ...filters }
-      const { data, meta } = await tasksApi.list(merged)
-      tasks.value = data
-      total.value = meta.total
+      const loaded = await loadTasks(extraFilters(filters))
+      if (seq !== fetchSeq) return
+      tasks.value = loaded
+      total.value = loaded.length
     } catch (e: unknown) {
+      if (seq !== fetchSeq) return
       error.value = 'Erro ao carregar tarefas'
       throw e
     } finally {
-      loading.value = false
+      if (seq === fetchSeq) loading.value = false
     }
+  }
+
+  /** Traz ocorrências novas de rotinas (geradas ao concluir) sem mexer nas tarefas já na tela. */
+  async function pullNewOccurrences(): Promise<void> {
+    try {
+      const open = await loadAllOpen()
+      const known = new Set(tasks.value.map((t) => t.id))
+      const fresh = open.filter((t) => !known.has(t.id))
+      if (fresh.length) {
+        tasks.value = [...tasks.value, ...fresh]
+        total.value = tasks.value.length
+      }
+    } catch {
+      // A próxima ocorrência aparece no próximo carregamento
+    }
+  }
+
+  function replaceTask(updated: Task) {
+    const idx = tasks.value.findIndex((t) => t.id === updated.id)
+    if (idx !== -1) tasks.value[idx] = updated
+  }
+
+  function patchLocal(id: string, patch: Partial<Task>): Task | null {
+    const idx = tasks.value.findIndex((t) => t.id === id)
+    if (idx === -1) return null
+    const prev = { ...tasks.value[idx] } as Task
+    tasks.value[idx] = { ...prev, ...patch }
+    return prev
   }
 
   async function createTask(payload: CreateTaskPayload): Promise<Task> {
@@ -126,24 +205,55 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
-  async function fetchLabels() {
-    labels.value = await tasksApi.labels.list()
-  }
-
   // Optimistic update: patches local state immediately, rolls back on API error
   async function optimisticUpdate(id: string, patch: UpdateTaskPayload): Promise<Task> {
     const idx = tasks.value.findIndex((t) => t.id === id)
     if (idx === -1) return updateTask(id, patch)
 
-    const prev = { ...tasks.value[idx] } as Task
-    tasks.value[idx] = { ...tasks.value[idx], ...patch } as Task
+    // Só os campos que existem na tarefa (label_ids/tag_ids não são campos dela)
+    const fields: UpdateTaskPayload = { ...patch }
+    delete fields.label_ids
+    delete fields.tag_ids
+    const prev = patchLocal(id, fields as Partial<Task>)
 
     try {
       const updated = await tasksApi.update(id, patch)
-      tasks.value[idx] = updated
+      replaceTask(updated)
       return updated
     } catch (e) {
-      tasks.value[idx] = prev
+      if (prev) replaceTask(prev)
+      throw e
+    }
+  }
+
+  /**
+   * Conclui pelo endpoint próprio (PATCH /complete): grava completed_at, fecha as subtarefas e gera
+   * a próxima ocorrência da rotina, que entra na lista em seguida.
+   */
+  async function completeTask(id: string): Promise<Task> {
+    const prev = patchLocal(id, { status: 'completed', completed_at: new Date().toISOString() })
+    try {
+      const updated = await tasksApi.complete(id)
+      replaceTask(updated)
+      if (updated.recurrence_type && updated.recurrence_type !== 'none') void pullNewOccurrences()
+      return updated
+    } catch (e) {
+      if (prev) replaceTask(prev)
+      error.value = 'Erro ao concluir tarefa'
+      throw e
+    }
+  }
+
+  /** Reabre pelo endpoint próprio (PATCH /reopen): volta para pendente e limpa completed_at. */
+  async function reopenTask(id: string): Promise<Task> {
+    const prev = patchLocal(id, { status: 'pending', completed_at: null })
+    try {
+      const updated = await tasksApi.reopen(id)
+      replaceTask(updated)
+      return updated
+    } catch (e) {
+      if (prev) replaceTask(prev)
+      error.value = 'Erro ao reabrir tarefa'
       throw e
     }
   }
@@ -151,11 +261,13 @@ export const useTaskStore = defineStore('tasks', () => {
   async function toggleComplete(id: string): Promise<Task> {
     const task = tasks.value.find((t) => t.id === id)
     if (!task) throw new Error('Task not found')
-    const nextStatus: TaskStatus = task.status === 'completed' ? 'pending' : 'completed'
-    return optimisticUpdate(id, { status: nextStatus })
+    return task.status === 'completed' ? reopenTask(id) : completeTask(id)
   }
 
   async function changeStatus(id: string, status: TaskStatus): Promise<Task> {
+    if (status === 'completed') return completeTask(id)
+    const current = tasks.value.find((t) => t.id === id)
+    if (status === 'pending' && current?.status === 'completed') return reopenTask(id)
     return optimisticUpdate(id, { status })
   }
 
@@ -238,7 +350,6 @@ export const useTaskStore = defineStore('tasks', () => {
 
   return {
     tasks,
-    labels,
     loading,
     error,
     total,
@@ -251,8 +362,9 @@ export const useTaskStore = defineStore('tasks', () => {
     createTask,
     updateTask,
     deleteTask,
-    fetchLabels,
     optimisticUpdate,
+    completeTask,
+    reopenTask,
     toggleComplete,
     changeStatus,
     archiveTask,

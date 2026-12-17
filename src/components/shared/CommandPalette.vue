@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
 import { ROUTES } from '@/constants/routes'
+import { MODULES, type ModuleKey } from '@/constants/modules'
+import { goShortcutFor } from '@/composables/useKeyboardShortcut'
+import { useQuickAdd } from '@/composables/useQuickAdd'
+import { useTransactionFormLauncher } from '@/composables/useTransactionFormLauncher'
 import {
   CommandDialog,
   CommandInput,
@@ -18,78 +23,150 @@ import {
   Flame,
   Target,
   CalendarDays,
+  CalendarPlus,
   Wallet,
   PlugZap,
-  BarChart3,
+  Landmark,
+  CreditCard,
+  PieChart,
+  Tag,
+  Inbox,
   FileText,
   Bookmark,
   ShoppingCart,
-  Lock,
   Settings,
   MessageCircle,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-vue-next'
 
 const ui = useUiStore()
+const auth = useAuthStore()
 const router = useRouter()
+const { openQuickAdd } = useQuickAdd()
+const { openTransactionForm } = useTransactionFormLauncher()
 
 const open = computed({
   get: () => ui.commandOpen,
   set: (v) => (ui.commandOpen = v),
 })
 
-const navGroups = [
+interface PaletteItem {
+  label: string
+  icon: Component
+  /** Classe de cor do ícone (cor de módulo só no ícone) */
+  iconClass?: string
+  /** Módulo que pode ser ocultado: item some junto */
+  module: ModuleKey | null
+  shortcut?: string
+  run: () => void
+}
+
+interface PaletteGroup {
+  heading: string
+  items: PaletteItem[]
+}
+
+/** Espera o dialog da busca fechar antes de abrir outro (foco e animação) */
+const AFTER_CLOSE_MS = 200
+
+function closeThen(fn: () => void, delay = AFTER_CLOSE_MS) {
+  ui.commandOpen = false
+  if (delay === 0) fn()
+  else setTimeout(fn, delay)
+}
+
+function go(routeName: string) {
+  closeThen(() => router.push({ name: routeName }), 0)
+}
+
+const ICON_COLORS: Record<string, string> = Object.fromEntries(MODULES.map((m) => [m.root, m.colorClass]))
+
+function page(label: string, icon: Component, route: string, module: ModuleKey | null = null): PaletteItem {
+  return {
+    label,
+    icon,
+    iconClass: ICON_COLORS[route],
+    module,
+    shortcut: goShortcutFor(route),
+    run: () => go(route),
+  }
+}
+
+// Mesma ordem da sidebar. Relatórios gerais (/reports) estão incompletos: fora da busca.
+const ALL_GROUPS: PaletteGroup[] = [
   {
-    heading: 'Produtividade',
+    heading: 'Ações',
     items: [
-      { label: 'Dashboard', icon: LayoutDashboard, route: ROUTES.DASHBOARD, shortcut: 'G D' },
-      { label: 'Assistente', icon: MessageCircle, route: ROUTES.ASSISTANT, shortcut: '' },
-      { label: 'Tarefas', icon: CheckSquare, route: ROUTES.TASKS, shortcut: 'G T' },
-      { label: 'Hábitos', icon: Flame, route: ROUTES.HABITS, shortcut: 'G H' },
-      { label: 'Agenda', icon: CalendarDays, route: ROUTES.CALENDAR, shortcut: 'G A' },
-      { label: 'Finanças', icon: Wallet, route: ROUTES.FINANCE, shortcut: 'G F' },
-      { label: 'Metas', icon: Target, route: ROUTES.FINANCE_GOALS, shortcut: 'G M' },
-      { label: 'Bancos conectados', icon: PlugZap, route: ROUTES.FINANCE_CONNECTIONS, shortcut: '' },
-      { label: 'Relatórios', icon: BarChart3, route: ROUTES.REPORTS, shortcut: 'G R' },
+      { label: 'Nova despesa', icon: TrendingDown, iconClass: 'text-destructive', module: null,
+        run: () => closeThen(() => openTransactionForm({ type: 'expense' })) },
+      { label: 'Nova receita', icon: TrendingUp, iconClass: 'text-success', module: null,
+        run: () => closeThen(() => openTransactionForm({ type: 'income' })) },
+      { label: 'Nova tarefa', icon: CheckSquare, iconClass: 'text-accent-blue', module: 'tasks',
+        run: () => closeThen(() => openQuickAdd('task')) },
+      { label: 'Novo evento', icon: CalendarPlus, iconClass: 'text-accent-violet', module: 'calendar',
+        run: () => closeThen(() => openQuickAdd('event')) },
+      { label: 'Perguntar ao assistente', icon: MessageCircle, iconClass: 'text-primary', module: null,
+        run: () => go(ROUTES.ASSISTANT) },
     ],
   },
   {
-    heading: 'Pessoal',
+    heading: 'Páginas',
     items: [
-      { label: 'Notas', icon: FileText, route: ROUTES.NOTES, shortcut: 'G N' },
-      { label: 'Bookmarks', icon: Bookmark, route: ROUTES.BOOKMARKS, shortcut: 'G B' },
-      { label: 'Compras', icon: ShoppingCart, route: ROUTES.PURCHASES, shortcut: 'G C' },
-      { label: 'Cofre', icon: Lock, route: ROUTES.VAULT, shortcut: 'G V' },
+      page('Hoje', LayoutDashboard, ROUTES.DASHBOARD),
+      page('Assistente', MessageCircle, ROUTES.ASSISTANT),
+      page('Agenda', CalendarDays, ROUTES.CALENDAR, 'calendar'),
+      page('Tarefas', CheckSquare, ROUTES.TASKS, 'tasks'),
+      page('Finanças', Wallet, ROUTES.FINANCE),
+      page('Compras', ShoppingCart, ROUTES.PURCHASES, 'purchases'),
+      page('Preços', Tag, ROUTES.PRICES, 'prices'),
+      page('Hábitos', Flame, ROUTES.HABITS, 'habits'),
+      page('Notas', FileText, ROUTES.NOTES, 'notes'),
+      page('Bookmarks', Bookmark, ROUTES.BOOKMARKS, 'bookmarks'),
+    ],
+  },
+  {
+    heading: 'Finanças',
+    items: [
+      page('Contas', Landmark, ROUTES.FINANCE_ACCOUNTS),
+      page('Cartões', CreditCard, ROUTES.FINANCE_CARDS),
+      page('Bancos conectados', PlugZap, ROUTES.FINANCE_CONNECTIONS),
+      page('A lançar', Inbox, ROUTES.FINANCE_CONNECTIONS_REVIEW),
+      page('Orçamento', PieChart, ROUTES.FINANCE_BUDGET),
+      page('Metas', Target, ROUTES.FINANCE_GOALS),
+      page('Categorias', Tag, ROUTES.FINANCE_CATEGORIES),
+      page('Relatório mensal', PieChart, ROUTES.FINANCE_REPORTS),
     ],
   },
   {
     heading: 'Sistema',
-    items: [
-      { label: 'Configurações', icon: Settings, route: ROUTES.SETTINGS, shortcut: '' },
-    ],
+    items: [page('Configurações', Settings, ROUTES.SETTINGS)],
   },
 ]
 
-function navigate(routeName: string) {
-  ui.commandOpen = false
-  router.push({ name: routeName })
-}
+const groups = computed(() =>
+  ALL_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.module === null || auth.moduleEnabled(item.module)),
+  })).filter((group) => group.items.length > 0),
+)
 </script>
 
 <template>
   <CommandDialog v-model:open="open">
     <CommandInput placeholder="Buscar páginas e ações..." />
     <CommandList>
-      <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
-      <template v-for="(group, idx) in navGroups" :key="group.heading">
+      <CommandEmpty>Nada encontrado.</CommandEmpty>
+      <template v-for="(group, idx) in groups" :key="group.heading">
         <CommandSeparator v-if="idx > 0" />
         <CommandGroup :heading="group.heading">
           <CommandItem
             v-for="item in group.items"
-            :key="item.route"
-            :value="item.label"
-            @select="navigate(item.route)"
+            :key="group.heading + item.label"
+            :value="group.heading + ' ' + item.label"
+            @select="item.run()"
           >
-            <component :is="item.icon" :size="14" class="mr-2 text-muted-foreground shrink-0" />
+            <component :is="item.icon" :size="14" class="mr-2 shrink-0" :class="item.iconClass ?? 'text-muted-foreground'" />
             <span>{{ item.label }}</span>
             <span v-if="item.shortcut" class="ml-auto text-[10px] font-mono text-muted-foreground">
               {{ item.shortcut }}

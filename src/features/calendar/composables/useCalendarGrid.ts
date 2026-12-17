@@ -6,57 +6,58 @@ import {
   endOfMonth,
   startOfWeek,
   isSameMonth,
-  isToday,
   isWeekend,
-  eventIntersectsDay,
+  toDateKey,
+  zonedDateKey,
+  eventCoversDay,
 } from '../utils/calendarHelpers'
 
 export function useCalendarGrid(
   year: Ref<number>,
   month: Ref<number>,
   events: Ref<CalendarEvent[]>,
+  timeZone: Ref<string>,
 ) {
   const weeks = computed<CalendarWeek[]>(() => {
-    return buildMonthGrid(year.value, month.value, events.value)
+    return buildMonthGrid(year.value, month.value, events.value, zonedDateKey(new Date(), timeZone.value))
   })
 
-  return { weeks }
+  /** First and last day shown by the grid (YYYY-MM-DD), including the neighbouring months. */
+  const range = computed(() => {
+    const first = weeks.value[0]?.[0]?.date ?? startOfMonth(year.value, month.value)
+    const last = weeks.value[weeks.value.length - 1]?.[6]?.date ?? endOfMonth(year.value, month.value)
+    return { start: toDateKey(first), end: toDateKey(last) }
+  })
+
+  return { weeks, range }
 }
 
-function buildMonthGrid(year: number, month: number, events: CalendarEvent[]): CalendarWeek[] {
+// Each cell is a calendar date (its Date only carries year/month/day); events land on it by the
+// user-local days the backend computed, never by UTC.
+function buildMonthGrid(year: number, month: number, events: CalendarEvent[], todayKey: string): CalendarWeek[] {
   const monthStart = startOfMonth(year, month)
   const monthEnd = endOfMonth(year, month)
 
   // Grid starts on the Sunday before (or on) the first day of the month
-  const gridStart = startOfWeek(monthStart, 0)
-
+  const cursor = new Date(startOfWeek(monthStart, 0))
   const weeks: CalendarWeek[] = []
-  const cursor = new Date(gridStart)
 
-  while (cursor <= monthEnd || weeks.length % 1 === 0) {
+  // Always 4 to 6 full weeks
+  while (weeks.length < 4 || cursor <= monthEnd) {
     const week: CalendarDay[] = []
-
     for (let d = 0; d < 7; d++) {
       const date = new Date(cursor)
-      const dayEvents = events.filter((ev) =>
-        eventIntersectsDay(ev.start_date, ev.end_date, date),
-      )
-
+      const key = toDateKey(date)
       week.push({
         date,
         isCurrentMonth: isSameMonth(date, monthStart),
-        isToday: isToday(date),
+        isToday: key === todayKey,
         isWeekend: isWeekend(date),
-        events: dayEvents,
+        events: events.filter((ev) => eventCoversDay(ev, key)),
       })
-
       cursor.setDate(cursor.getDate() + 1)
     }
-
     weeks.push(week as CalendarWeek)
-
-    // Stop after we've covered the full month (always 4, 5, or 6 weeks)
-    if (cursor > monthEnd && weeks.length >= 4) break
   }
 
   return weeks

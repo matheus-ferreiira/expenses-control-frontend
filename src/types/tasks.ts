@@ -105,7 +105,25 @@ export interface CreateTaskPayload {
   recurrence_config?: Record<string, unknown>
 }
 
-export type UpdateTaskPayload = Partial<CreateTaskPayload>
+/**
+ * Atualização parcial: só vai o que mudou. `null` limpa o campo (descrição, data, horário,
+ * lista, estimativa, regra de repetição); `undefined` some do JSON e o backend mantém o valor.
+ * Concluir/reabrir usam tasksApi.complete/reopen (o PUT com status também funciona).
+ */
+export interface UpdateTaskPayload {
+  title?: string
+  description?: string | null
+  status?: TaskStatus
+  priority?: TaskPriority
+  due_date?: string | null
+  due_time?: string | null
+  label_ids?: string[]
+  tag_ids?: string[]
+  task_list_id?: string | null
+  estimated_minutes?: number | null
+  recurrence_type?: RecurrenceType
+  recurrence_config?: Record<string, unknown> | null
+}
 
 export interface UpdateSubtaskPayload {
   title?: string
@@ -114,12 +132,18 @@ export interface UpdateSubtaskPayload {
 }
 
 export interface TaskFilters {
-  status?: TaskStatus | TaskStatus[]
+  status?: TaskStatus
+  /** 1 = só em aberto (pendente + em andamento) */
+  open?: 0 | 1
   priority?: TaskPriority
   label_id?: string
+  list_id?: string
+  period?: 'today' | 'upcoming' | 'overdue' | 'no_date'
   due_date?: string
   search?: string
-  is_archived?: boolean
+  archived?: 0 | 1
+  sort_by?: 'position' | 'due_date' | 'created_at' | 'priority' | 'title' | 'completed_at'
+  sort_direction?: 'asc' | 'desc'
   page?: number
   per_page?: number
 }
