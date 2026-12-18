@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onBeforeUnmount } from 'vue'
+import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import {
   Pin,
   Star,
@@ -7,13 +7,13 @@ import {
   Trash2,
   Tag,
   ArchiveRestore,
-  Plus,
   Loader2,
   FileText,
   ChevronLeft,
   Check,
 } from 'lucide-vue-next'
 import { ConfirmDialog } from '@/components/shared'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@ui/sheet'
 import { useNoteStore } from '@/stores/notes'
 import { useToast } from '@/composables/useToast'
 import { useNoteAutosave } from '@/features/notes/composables/useNoteAutosave'
@@ -35,7 +35,7 @@ const store = useNoteStore()
 const toast = useToast()
 const title = ref('')
 const content = ref('')
-const tagPickerOpen = ref(false)
+const tagSheetOpen = ref(false)
 const newTagName = ref('')
 const creatingTag = ref(false)
 const confirmDeleteOpen = ref(false)
@@ -51,13 +51,29 @@ watch(
     if (previousId && id !== previousId) void autosave.flush()
     title.value = props.note?.title ?? ''
     content.value = props.note?.content ?? ''
-    tagPickerOpen.value = false
+    tagSheetOpen.value = false
     newTagName.value = ''
   },
   { immediate: true },
 )
 
+// Leaving the app (switching apps on the phone, closing the tab) saves what was typed
+// in the last moments instead of waiting for the debounce.
+function onHidden() {
+  if (document.visibilityState === 'hidden') void autosave.flush()
+}
+function onPageHide() {
+  void autosave.flush()
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', onHidden)
+  window.addEventListener('pagehide', onPageHide)
+})
+
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onHidden)
+  window.removeEventListener('pagehide', onPageHide)
   void autosave.flush()
 })
 
@@ -170,6 +186,13 @@ function toggleTag(tag: NoteTag) {
 function createAndApplyTag() {
   const name = newTagName.value.trim()
   if (!name || !props.note || creatingTag.value) return
+  // Typing a tag that already exists uses it instead of creating a twin
+  const existing = store.tags.find((t) => t.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))
+  if (existing) {
+    newTagName.value = ''
+    if (!hasTag(existing.id)) toggleTag(existing)
+    return
+  }
   creatingTag.value = true
   void run(async () => {
     const color = TAG_COLORS[store.tags.length % TAG_COLORS.length]
@@ -181,8 +204,10 @@ function createAndApplyTag() {
   })
 }
 
+// 44px on the phone (touch), 32px from md (mouse)
 const iconButton =
-  'size-9 sm:size-8 grid place-items-center rounded-md transition-base disabled:opacity-40'
+  'size-[44px] md:size-8 grid place-items-center rounded-md transition-base disabled:opacity-40'
+const iconSize = 'size-[18px] md:size-3.5'
 const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
 </script>
 
@@ -201,12 +226,12 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
   <!-- Editor -->
   <div v-else class="flex flex-col h-full min-h-0">
     <!-- Toolbar -->
-    <div class="flex items-center justify-between gap-2 px-2 sm:px-6 py-1.5 border-b border-border shrink-0">
-      <div class="flex items-center gap-0.5">
+    <div class="flex items-center justify-between gap-1 px-1 md:px-6 py-1 md:py-1.5 border-b border-border shrink-0">
+      <div class="flex items-center gap-0.5 min-w-0">
         <!-- Back to the list (phone) -->
         <button
           type="button"
-          class="sm:hidden flex items-center gap-0.5 min-h-[44px] pr-2 text-[14px] font-medium text-primary"
+          class="md:hidden flex items-center gap-0.5 min-h-[44px] pl-1 pr-2 text-[14px] font-medium text-primary"
           @click="emit('back')"
         >
           <ChevronLeft :size="20" />
@@ -222,7 +247,7 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
           :disabled="busy"
           @click="togglePin"
         >
-          <Pin :size="14" />
+          <Pin :class="iconSize" />
         </button>
 
         <button
@@ -234,75 +259,22 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
           :disabled="busy"
           @click="toggleFavorite"
         >
-          <Star :size="14" :fill="note.is_favorite ? 'currentColor' : 'none'" />
+          <Star :class="iconSize" :fill="note.is_favorite ? 'currentColor' : 'none'" />
         </button>
 
-        <!-- Tag picker -->
-        <div class="relative">
-          <button
-            type="button"
-            :class="[iconButton, tagPickerOpen ? 'bg-muted text-foreground' : idleIcon]"
-            :aria-expanded="tagPickerOpen"
-            aria-label="Tags da nota"
-            title="Tags da nota"
-            @click="tagPickerOpen = !tagPickerOpen"
-          >
-            <Tag :size="14" />
-          </button>
-
-          <template v-if="tagPickerOpen">
-            <!-- Click outside closes -->
-            <div class="fixed inset-0 z-20" aria-hidden="true" @click="tagPickerOpen = false" />
-            <div class="absolute left-0 top-full mt-1 w-56 rounded-lg bg-card z-30 py-1">
-              <p v-if="allTags.length === 0" class="px-3 py-2 text-[12px] text-muted-foreground">
-                Nenhuma tag ainda
-              </p>
-              <button
-                v-for="tag in allTags"
-                :key="tag.id"
-                type="button"
-                class="flex items-center justify-between gap-2 w-full px-3 h-10 sm:h-8 text-left text-[13px] sm:text-[12px] transition-base hover:bg-muted disabled:opacity-40"
-                :class="hasTag(tag.id) ? 'text-foreground' : 'text-muted-foreground'"
-                :aria-pressed="hasTag(tag.id)"
-                :disabled="busy"
-                @click="toggleTag(tag)"
-              >
-                <span class="flex items-center gap-2 min-w-0">
-                  <span class="size-2 rounded-full shrink-0" :style="{ background: tag.color }" />
-                  <span class="truncate">{{ tag.name }}</span>
-                </span>
-                <Check v-if="hasTag(tag.id)" :size="13" class="text-primary shrink-0" />
-              </button>
-
-              <div class="border-t border-border mt-1 pt-1">
-                <div class="flex items-center gap-1.5 px-3 py-1">
-                  <input
-                    v-model="newTagName"
-                    type="text"
-                    placeholder="Nova tag…"
-                    aria-label="Nome da nova tag"
-                    class="flex-1 min-w-0 bg-transparent outline-none text-[16px] sm:text-[12px] text-foreground placeholder:text-muted-foreground"
-                    @keydown.enter.prevent="createAndApplyTag"
-                    @keydown.stop
-                  />
-                  <button
-                    type="button"
-                    class="size-8 sm:size-6 grid place-items-center rounded-md transition-base disabled:opacity-40"
-                    :class="newTagName.trim() ? 'text-primary hover:bg-muted' : 'text-muted-foreground'"
-                    :disabled="!newTagName.trim() || creatingTag"
-                    aria-label="Criar tag"
-                    @click.stop="createAndApplyTag"
-                  >
-                    <Plus :size="13" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
+        <button
+          type="button"
+          :class="[iconButton, tagSheetOpen ? 'bg-muted text-foreground' : idleIcon]"
+          aria-haspopup="dialog"
+          aria-label="Tags da nota"
+          title="Tags da nota"
+          @click="tagSheetOpen = true"
+        >
+          <Tag :class="iconSize" />
+        </button>
       </div>
 
-      <div class="flex items-center gap-0.5">
+      <div class="flex items-center gap-0.5 shrink-0">
         <button
           v-if="!note.is_archived"
           type="button"
@@ -312,7 +284,7 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
           :disabled="busy"
           @click="handleArchive"
         >
-          <Archive :size="14" />
+          <Archive :class="iconSize" />
         </button>
         <button
           v-else
@@ -323,7 +295,7 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
           :disabled="busy"
           @click="handleUnarchive"
         >
-          <ArchiveRestore :size="14" />
+          <ArchiveRestore :class="iconSize" />
         </button>
 
         <button
@@ -334,7 +306,7 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
           :disabled="busy"
           @click="confirmDeleteOpen = true"
         >
-          <Trash2 :size="14" />
+          <Trash2 :class="iconSize" />
         </button>
       </div>
     </div>
@@ -342,13 +314,13 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
     <!-- Archived notice -->
     <p
       v-if="note.is_archived"
-      class="mx-4 sm:mx-7 mt-3 rounded-md bg-muted px-3 py-2 text-[12px] text-muted-foreground shrink-0"
+      class="mx-4 md:mx-7 mt-3 rounded-md bg-muted px-3 py-2 text-[12px] text-muted-foreground shrink-0"
     >
       Nota arquivada. Desarquive para ela voltar à lista.
     </p>
 
     <!-- Title -->
-    <div class="px-4 sm:px-7 pt-4 sm:pt-6 pb-2 shrink-0">
+    <div class="px-4 md:px-7 pt-4 md:pt-6 pb-2 shrink-0">
       <input
         :value="title"
         type="text"
@@ -361,7 +333,7 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
     </div>
 
     <!-- Tags -->
-    <div v-if="note.tags.length > 0" class="px-4 sm:px-7 pb-2 flex flex-wrap gap-1.5 shrink-0">
+    <div v-if="note.tags.length > 0" class="px-4 md:px-7 pb-2 flex flex-wrap gap-1.5 shrink-0">
       <span
         v-for="tag in note.tags"
         :key="tag.id"
@@ -373,18 +345,18 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
     </div>
 
     <!-- Content (16px on the phone so iOS does not zoom on focus) -->
-    <div class="flex-1 min-h-0 px-4 sm:px-7 pb-4 sm:pb-10">
+    <div class="flex-1 min-h-0 px-4 md:px-7 pb-4 md:pb-10">
       <textarea
         :value="content"
         placeholder="Escreva algo…"
         aria-label="Texto da nota"
-        class="w-full h-full resize-none bg-transparent outline-none text-[16px] sm:text-[14px] leading-[1.75] text-foreground placeholder:text-muted-foreground font-[inherit]"
+        class="w-full h-full resize-none bg-transparent outline-none text-[16px] md:text-[14px] leading-[1.75] text-foreground placeholder:text-muted-foreground font-[inherit]"
         @input="onContentInput"
       />
     </div>
 
     <!-- Footer: last edit + save status -->
-    <div class="flex items-center justify-between px-4 sm:px-7 py-2 border-t border-border shrink-0 text-[11px] text-muted-foreground">
+    <div class="flex items-center justify-between px-4 md:px-7 py-2 border-t border-border shrink-0 text-[11px] text-muted-foreground">
       <span class="tabular-nums">Editada {{ updatedLabel }}</span>
       <span
         class="flex items-center gap-1 transition-base"
@@ -398,6 +370,54 @@ const idleIcon = 'text-muted-foreground hover:bg-muted hover:text-foreground'
         {{ saveStatusLabel || '·' }}
       </span>
     </div>
+
+    <!-- Tags: pills that apply on tap + a field to create one -->
+    <Sheet v-model:open="tagSheetOpen">
+      <SheetContent side="bottom" class="rounded-t-2xl p-0 max-w-lg mx-auto max-h-[85vh] overflow-y-auto">
+        <div class="mx-auto mt-3 h-1 w-10 rounded-full bg-border" />
+        <SheetHeader class="text-left px-5 pt-3">
+          <SheetTitle class="text-[15px]">Tags da nota</SheetTitle>
+          <SheetDescription class="text-[12px]">Toque para pôr ou tirar. Muda na hora.</SheetDescription>
+        </SheetHeader>
+        <div class="px-5 pb-6 mt-4 space-y-5">
+          <div v-if="allTags.length > 0" class="flex flex-wrap gap-2">
+            <button
+              v-for="tag in allTags"
+              :key="tag.id"
+              type="button"
+              class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12px] font-medium transition-base disabled:opacity-40"
+              :class="hasTag(tag.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'"
+              :aria-pressed="hasTag(tag.id)"
+              :disabled="busy"
+              @click="toggleTag(tag)"
+            >
+              <Check v-if="hasTag(tag.id)" :size="13" class="shrink-0" />
+              <span v-else class="size-2 rounded-full shrink-0" :style="{ background: tag.color }" />
+              {{ tag.name }}
+            </button>
+          </div>
+          <p v-else class="text-[13px] text-muted-foreground">Nenhuma tag ainda. Crie a primeira abaixo.</p>
+
+          <form class="flex gap-2" @submit.prevent="createAndApplyTag">
+            <input
+              v-model="newTagName"
+              type="text"
+              placeholder="Nova tag"
+              aria-label="Nome da nova tag"
+              maxlength="100"
+              class="flex-1 min-w-0 h-11 rounded-lg bg-muted px-3 outline-none text-[16px] md:text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            <button
+              type="submit"
+              class="h-11 px-4 rounded-lg text-[14px] font-medium bg-primary text-primary-foreground hover:brightness-110 disabled:opacity-40"
+              :disabled="!newTagName.trim() || creatingTag || busy"
+            >
+              Criar
+            </button>
+          </form>
+        </div>
+      </SheetContent>
+    </Sheet>
 
     <ConfirmDialog
       v-model:open="confirmDeleteOpen"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, X, ChevronDown, AlertCircle, FileText } from 'lucide-vue-next'
 import { Skeleton } from '@ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@ui/sheet'
@@ -13,6 +14,8 @@ import type { CreateNotePayload, Note, NoteViewId } from '@/types/notes'
 
 const store = useNoteStore()
 const toast = useToast()
+const route = useRoute()
+const router = useRouter()
 
 const VIEW_KEY = 'notes:selectedView'
 
@@ -89,9 +92,12 @@ watch([selectedView, debouncedSearch], () => {
   void load()
 })
 
-/** Three panes from `sm`; below that, list and editor take turns on the whole screen. */
+/**
+ * List + editor side by side from `md` (views in the sheet), the views column too from `xl`.
+ * Below `md`, list and editor take turns on the whole screen.
+ */
 function isWideScreen() {
-  return window.matchMedia('(min-width: 640px)').matches
+  return window.matchMedia('(min-width: 768px)').matches
 }
 
 function pickView(view: NoteViewId) {
@@ -123,18 +129,24 @@ async function focusTitle() {
   document.querySelector<HTMLInputElement>('input[aria-label="Título da nota"]')?.focus()
 }
 
-/** New note in the current view: favorite, pinned or with the tag being viewed. */
-async function createNote() {
+/**
+ * New note in the current view: favorite, pinned or with the tag being viewed.
+ * `plain` (from the global "+" or the search): a note without extras, shown in "Todas".
+ */
+async function createNote(plain = false) {
   if (creating.value) return
   creating.value = true
   const view = selectedView.value
   const payload: CreateNotePayload = { title: '', content: '' }
-  if (view === 'favorites') payload.is_favorite = true
-  else if (view === 'pinned') payload.is_pinned = true
-  else if (view.startsWith('tag:')) payload.tag_ids = [view.slice(4)]
+  if (!plain) {
+    if (view === 'favorites') payload.is_favorite = true
+    else if (view === 'pinned') payload.is_pinned = true
+    else if (view.startsWith('tag:')) payload.tag_ids = [view.slice(4)]
+  }
   try {
     await store.createNote(payload)
-    if (view === 'archived') selectedView.value = 'all'
+    // Switching only after the note exists, so the reloaded list already has it
+    if (view === 'archived' || (plain && view !== 'all')) selectedView.value = 'all'
     if (searchQuery.value) closeSearch()
     void focusTitle()
   } catch {
@@ -153,7 +165,26 @@ function handleArchived(id: string) {
   if (store.current?.id === id) closeNote()
 }
 
-// C creates a note (outside text fields and dialogs); Esc closes the search.
+/** `/notes?new=1` ("Nova nota" in the global "+" and in the search): creates one and cleans the address. */
+async function createFromLink() {
+  if (route.query.new === undefined) return false
+  const query = { ...route.query }
+  delete query.new
+  await router.replace({ query })
+  await createNote(true)
+  return true
+}
+
+let ready = false
+watch(
+  () => route.query.new,
+  (value) => {
+    if (ready && value !== undefined) void createFromLink()
+  },
+)
+
+// N creates a note, like Tarefas, Agenda and Hábitos (route meta `handlesNewKey`: the global
+// "+" stays closed here). Esc closes the search.
 function onKeyDown(e: KeyboardEvent) {
   const target = e.target as HTMLElement | null
   if (e.key === 'Escape' && searchOpen.value) {
@@ -162,8 +193,8 @@ function onKeyDown(e: KeyboardEvent) {
   }
   if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
   if (!target || target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
-  if (target.closest('[role="dialog"]')) return
-  if (e.key === 'c' || e.key === 'C') {
+  if (target.closest('[role="dialog"]') || document.querySelector('[role="dialog"]')) return
+  if (e.key === 'n' || e.key === 'N') {
     e.preventDefault()
     void createNote()
   }
@@ -173,6 +204,8 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeyDown)
   store.select(null)
   await Promise.all([load(), store.fetchTags()])
+  ready = true
+  if (await createFromLink()) return
 
   // A saved tag view whose tag no longer exists falls back to "Todas".
   const view = selectedView.value
@@ -191,10 +224,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 </script>
 
 <template>
-  <!-- Phone: top bar (2.75rem) and bottom nav (64px) are outside; the bottom nav stays until lg. -->
-  <div class="flex overflow-hidden h-[calc(100dvh-2.75rem-64px)] md:h-[calc(100dvh-64px)] lg:h-dvh">
-    <!-- Views (wide screens) -->
-    <aside class="hidden sm:flex flex-col w-[180px] shrink-0 border-r border-border">
+  <!-- Below lg the app's top bar (2.75rem) and bottom bar (64px) take part of the screen. -->
+  <div class="flex overflow-hidden h-[calc(100dvh-2.75rem-64px)] lg:h-dvh">
+    <!-- Views (xl+; below that they open in a sheet from the list header) -->
+    <aside class="hidden xl:flex flex-col w-[180px] shrink-0 border-r border-border">
       <NotesSidebar
         :selected-view="selectedView"
         :tags="store.tags"
@@ -204,17 +237,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
     <!-- List -->
     <section
-      class="flex-col min-w-0 overflow-hidden sm:w-[280px] sm:shrink-0 sm:flex sm:border-r sm:border-border"
-      :class="activeNote ? 'hidden' : 'flex flex-1 sm:flex-none'"
+      class="flex-col min-w-0 overflow-hidden md:w-[280px] md:shrink-0 md:flex md:border-r md:border-border"
+      :class="activeNote ? 'hidden' : 'flex flex-1 md:flex-none'"
       aria-label="Lista de notas"
     >
       <!-- Header -->
       <div class="shrink-0 border-b border-border">
-        <div class="flex items-center justify-between gap-2 pl-4 pr-2 sm:pl-3 py-1.5">
-          <!-- Phone: current view, opens the views sheet -->
+        <div class="flex items-center justify-between gap-2 pl-4 pr-2 md:pl-3 py-1.5">
+          <!-- Below xl: current view, opens the views sheet -->
           <button
             type="button"
-            class="sm:hidden flex items-center gap-1 min-h-[44px] min-w-0 text-[15px] font-semibold text-foreground"
+            class="xl:hidden flex items-center gap-1 min-h-[44px] min-w-0 text-[15px] font-semibold text-foreground"
             :aria-expanded="viewsSheetOpen"
             @click="viewsSheetOpen = true"
           >
@@ -222,8 +255,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             <ChevronDown :size="16" class="shrink-0 text-muted-foreground" />
           </button>
 
-          <!-- Wide screens: title + view -->
-          <div class="hidden sm:block min-w-0">
+          <!-- xl+: title + view (the views column is beside it) -->
+          <div class="hidden xl:block min-w-0">
             <h1 class="text-[14px] font-semibold text-foreground leading-tight">Notas</h1>
             <p class="text-[11px] text-muted-foreground truncate">{{ viewLabel }}</p>
           </div>
@@ -231,7 +264,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           <div class="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
-              class="size-10 sm:size-8 grid place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-base"
+              class="size-[44px] md:size-8 grid place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-base"
               :aria-label="searchOpen ? 'Fechar busca' : 'Buscar notas'"
               :title="searchOpen ? 'Fechar busca' : 'Buscar notas'"
               @click="searchOpen ? closeSearch() : openSearch()"
@@ -241,11 +274,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             </button>
             <button
               type="button"
-              class="size-10 sm:size-8 grid place-items-center rounded-md text-primary hover:bg-muted transition-base disabled:opacity-40"
+              class="size-[44px] md:size-8 grid place-items-center rounded-md text-primary hover:bg-muted transition-base disabled:opacity-40"
               aria-label="Nova nota"
-              title="Nova nota (C)"
+              title="Nova nota (N)"
               :disabled="creating"
-              @click="createNote"
+              @click="createNote()"
             >
               <Plus :size="18" />
             </button>
@@ -260,11 +293,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             type="search"
             placeholder="Buscar no título e no texto…"
             aria-label="Buscar notas"
-            class="w-full h-10 sm:h-8 rounded-md bg-muted px-3 outline-none text-[16px] sm:text-[12.5px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary"
+            class="w-full h-10 md:h-8 rounded-md bg-muted px-3 outline-none text-[16px] md:text-[12.5px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary"
           />
         </div>
 
-        <p class="px-4 sm:px-3 pb-1.5 text-[11px] text-muted-foreground tabular-nums truncate">
+        <p class="px-4 md:px-3 pb-1.5 text-[11px] text-muted-foreground tabular-nums truncate">
           <template v-if="store.loading && store.notes.length === 0">Carregando…</template>
           <template v-else>{{ countLabel }}</template>
         </p>
@@ -313,7 +346,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           <button
             v-if="store.hasMore"
             type="button"
-            class="w-full py-3 sm:py-2.5 border-t border-border text-[12px] font-medium text-primary hover:bg-muted/50 transition-base disabled:opacity-40"
+            class="w-full py-3 md:py-2.5 border-t border-border text-[12px] font-medium text-primary hover:bg-muted/50 transition-base disabled:opacity-40"
             :disabled="store.loadingMore"
             @click="loadMore"
           >
@@ -326,7 +359,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     <!-- Editor -->
     <section
       class="flex-1 min-w-0 overflow-hidden flex-col"
-      :class="activeNote ? 'flex' : 'hidden sm:flex'"
+      :class="activeNote ? 'flex' : 'hidden md:flex'"
       aria-label="Nota aberta"
     >
       <NotesEditor
@@ -337,7 +370,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
       />
     </section>
 
-    <!-- Views (phone) -->
+    <!-- Views (below xl) -->
     <Sheet v-model:open="viewsSheetOpen">
       <SheetContent side="bottom" class="rounded-t-2xl p-0 max-w-lg mx-auto max-h-[85vh] overflow-y-auto">
         <div class="mx-auto mt-3 h-1 w-10 rounded-full bg-border" />

@@ -10,7 +10,7 @@ import AppSidebar from '@/components/shared/AppSidebar.vue'
 import CommandPalette from '@/components/shared/CommandPalette.vue'
 import QuickAddDialog from '@/components/shared/QuickAddDialog.vue'
 import TransactionFormDialog from '@/features/finance/components/TransactionFormDialog.vue'
-import { Sheet, SheetContent } from '@ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@ui/sheet'
 import {
   Search, LayoutDashboard, CalendarDays, CheckSquare, ShoppingCart, MessageCircle, Wallet, Menu, Plus,
 } from 'lucide-vue-next'
@@ -104,6 +104,8 @@ const mobileHeaderTitle = computed(
         side="left"
         class="p-0 border-r-0 w-full max-w-full [&>button]:hidden bg-background border-r"
       >
+        <SheetTitle class="sr-only">Menu</SheetTitle>
+        <SheetDescription class="sr-only">Todas as telas, busca e adicionar</SheetDescription>
         <AppSidebar
           :open="true"
           :mobile="true"

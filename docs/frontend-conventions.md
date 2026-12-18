@@ -188,18 +188,19 @@ Tema escuro é o padrão; existe um tema claro via classe `.light` no `<html>`.
 | Atalho | Destino / ação |
 |---|---|
 | `Ctrl/⌘ + K` | Paleta de comandos |
-| `N` | Adicionar rápido (QuickAddDialog) |
-| `G` → `D` | Dashboard (Hoje) |
+| `N` | Adicionar rápido (QuickAddDialog). Em Tarefas, Agenda, Hábitos e Notas (`meta.handlesNewKey`), cria o item da própria tela |
+| `G` → `D` | Hoje |
 | `G` → `F` | Finanças (Visão Geral) |
 | `G` → `M` | Metas financeiras |
-| `G` → `T` | Tarefas |
-| `G` → `H` | Hábitos |
 | `G` → `A` | Agenda |
-| `G` → `R` | Relatórios |
+| `G` → `T` | Tarefas |
 | `G` → `C` | Compras |
+| `G` → `P` | Preços |
+| `G` → `H` | Hábitos |
 | `G` → `N` | Notas |
 | `G` → `B` | Bookmarks |
-| `G` → `V` | Cofre |
+
+Os atalhos ficam em `GO_SHORTCUTS` (`composables/useKeyboardShortcut.ts`). O de um módulo oculto não faz nada.
 
 ---
 

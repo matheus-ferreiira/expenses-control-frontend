@@ -106,12 +106,11 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | Tarefas | `/tasks` | Abas por prazo (todas, hoje, próximas, atrasadas, concluídas), filtro por lista, rotinas que se repetem (com histórico) e subtarefas; tudo se edita no detalhe |
 | Hábitos | `/habits` | Todo dia, dias fixos ou N vezes por semana ou mês; marca hoje ou um dia que passou, com sequência, calendário e arquivados. Vem oculto: ligue em Configurações |
 | Agenda | `/calendar` | Eventos por semana, mês ou lista; eventos que se repetem, mudando ou excluindo só um dia ou toda a série; arrastar para outro dia (desktop) |
-| Relatórios | `/reports` | Produtividade e comparativos |
+| Relatórios | `/reports` | Produtividade e comparativos. Incompleta: fora do menu e da busca (só por link) |
 | Preços | `/prices`, `/prices/records`, `/prices/products`, `/prices/purchases` | Histórico de preços e patrimônio |
 | Compras | `/purchases` | Lista e sessões de compra |
-| Notas | `/notes` | Notas com tags |
+| Notas | `/notes` | Lista e editor lado a lado (no celular, um de cada vez); listas Todas, Favoritas, Fixadas, Arquivadas e por tag; busca no título e no texto; salva sozinha. Vem oculto: ligue em Configurações |
 | Bookmarks | `/bookmarks` | Coleções de links |
-| Cofre | `/vault` | Placeholder ("Cofre não disponível ainda") |
 | Configurações | `/settings` | Perfil, senha, lembretes no celular (ligar neste aparelho, testar, o que lembrar e quando), módulos e tema |
 
 ## Padrões de Código

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 
-export type QuickAddAction = 'expense' | 'income' | 'transfer' | 'task' | 'habit' | 'event' | 'shopping'
+export type QuickAddAction = 'expense' | 'income' | 'transfer' | 'task' | 'habit' | 'event' | 'shopping' | 'note'
 
 // Singleton de módulo: ação que o QuickAddDialog deve abrir direto (ex.: "Nova tarefa" na busca)
 const requestedAction = ref<QuickAddAction | null>(null)

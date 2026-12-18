@@ -34,7 +34,7 @@ const timeLabel = computed(() => {
 <template>
   <button
     type="button"
-    class="w-full text-left px-4 sm:px-3 py-3 sm:py-2.5 border-l-2 transition-base"
+    class="w-full text-left px-4 md:px-3 py-3 md:py-2.5 border-l-2 transition-base"
     :class="active ? 'bg-muted border-primary' : 'border-transparent hover:bg-muted/50'"
     :aria-current="active ? 'true' : undefined"
     @click="emit('select', note)"
@@ -42,7 +42,7 @@ const timeLabel = computed(() => {
     <!-- Title + indicators + time -->
     <div class="flex items-start justify-between gap-2 mb-0.5">
       <span
-        class="text-[14px] sm:text-[13px] leading-snug truncate text-foreground"
+        class="text-[14px] md:text-[13px] leading-snug truncate text-foreground"
         :class="active ? 'font-semibold' : 'font-medium'"
       >
         {{ note.title || 'Sem título' }}

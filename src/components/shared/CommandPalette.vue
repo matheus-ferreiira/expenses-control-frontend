@@ -106,6 +106,8 @@ const ALL_GROUPS: PaletteGroup[] = [
         run: () => closeThen(() => openQuickAdd('task')) },
       { label: 'Novo evento', icon: CalendarPlus, iconClass: 'text-accent-violet', module: 'calendar',
         run: () => closeThen(() => openQuickAdd('event')) },
+      { label: 'Nova nota', icon: FileText, iconClass: 'text-accent-amber', module: 'notes',
+        run: () => closeThen(() => router.push({ name: ROUTES.NOTES, query: { new: '1' } }), 0) },
       { label: 'Perguntar ao assistente', icon: MessageCircle, iconClass: 'text-primary', module: null,
         run: () => go(ROUTES.ASSISTANT) },
     ],

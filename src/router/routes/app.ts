@@ -154,7 +154,7 @@ export const appRoutes: RouteRecordRaw[] = [
         path: 'notes',
         name: ROUTES.NOTES,
         component: () => import('@/pages/notes/NotesPage.vue'),
-        meta: { module: 'notes' },
+        meta: { module: 'notes', handlesNewKey: true },
       },
       {
         path: 'bookmarks',

@@ -402,7 +402,14 @@ do hábito no meio.
 `size-8 bg-muted` (verde quando ligada), título, detalhe de 11px e `AppSwitch` à direita. Horário ou antecedência abrem no
 lugar, tocando no detalhe (com a setinha), como em `FieldsCard`: chips para escolhas curtas, campo de hora + "Salvar".
 
-Os outros módulos (Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
+**Notas** (`NotesPage.vue`) revisada em 2026-12-18. É a exceção de layout: uma tela de edição em painéis que ocupa a
+altura toda, sem cards. Os painéis são separados por `border-r border-border` e a linha aberta da lista leva `bg-muted` com
+`border-l-2 border-primary`. No celular, lista e editor se revezam e os botões do editor têm 44px. A partir de `md`, lista
+(280px) e editor ficam lado a lado e as listas e tags abrem num bottom sheet. A partir de `xl`, aparece também a coluna de
+180px com as listas e tags. As tags da nota ficam num bottom sheet cinza: pílulas `h-8` que põem e tiram na hora, mais um
+campo `h-11` com "Criar". Use este layout só para uma tela cujo centro é escrever um texto longo.
+
+Os outros módulos (Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 
 Atualize esta tabela no commit que trouxer uma tela para o padrão.
 

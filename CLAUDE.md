@@ -97,7 +97,8 @@ src/
 ├── layouts/                AuthLayout, AppLayout (sidebar desktop + barra inferior mobile + "+" global)
 ├── lib/                    utils.ts (cn), icons.ts (findIcon)
 ├── pages/                  Páginas roteáveis (finance/, prices/, tasks/, habits/, calendar/, notes/,
-│                           purchases/, auth/, DashboardPage, ReportsPage, SettingsPage, VaultPage…)
+│                           purchases/, auth/, DashboardPage, AssistantPage, BookmarksPage, ReportsPage,
+│                           SettingsPage)
 ├── router/                 index.ts, guards.ts, routes/auth.ts, routes/app.ts
 ├── services/api/           client.ts (axios + Bearer + 401 + unwrap) e um arquivo por domínio
 ├── stores/                 Pinia por domínio (finance, tasks, habits, calendar, notes, bookmarks, prices…)
@@ -135,6 +136,21 @@ Conceitos usados nas telas:
   **A lançar** com sugestão e só entra no app quando o usuário aprova (card "Do banco" na Visão Geral). O widget
   (`pluggy-connect-sdk`, carregado sob demanda em `usePluggyConnect.ts`) recebe só um connect token do
   backend; credenciais da Pluggy nunca vão para o frontend. Guia: `../expenses-control-backend/docs/BANK_SYNC.md`.
+
+### Navegação e módulos ocultáveis
+
+Hoje, Assistente, Finanças e Configurações sempre aparecem. Agenda, Tarefas e Compras vêm ligados; Preços, Hábitos, Notas
+e Bookmarks vêm ocultos (`TOGGLEABLE_MODULES` em `constants/modules.ts`; o backend repete o padrão em `User::MODULE_DEFAULTS`).
+A escolha fica em `user.settings.modules` e só esconde: nada é apagado.
+
+- Módulo oculto some do menu (`AppSidebar`), da busca (`CommandPalette`), do "+" (`QuickAddDialog`), dos atalhos "G + tecla"
+  (`useKeyboardShortcut`) e da 2ª aba da barra inferior (Agenda, senão Tarefas, Compras ou Assistente). Item novo em qualquer
+  desses lugares leva `module`.
+- A rota leva `meta.module`: aberta por link com o módulo oculto, `router/guards.ts` avisa e manda para Hoje.
+- `meta.handlesNewKey`: a página cria o próprio item com N (Tarefas, Agenda, Hábitos, Notas); nas outras, N abre o "+".
+- Um só ponto de corte (`lg`): abaixo dele, barra superior (`h-11`) + barra inferior (64px) com "+" e "Mais"; a partir dele,
+  sidebar. Tela que ocupa a altura toda desconta as duas barras abaixo de `lg` (ver `NotesPage.vue`).
+- `/vault` (Cofre) não existe mais; `/reports` está incompleta e fica fora do menu e da busca (só por link).
 
 ### Hoje (`/dashboard`)
 
@@ -196,6 +212,21 @@ escolhido, `CalendarMonthCompact`) no celular.
   `start_date` não dá para marcar: mude "Começou em".
 - `HabitFieldsCard` é o mesmo cartão em `HabitCreateSheet` e em `HabitDetailSheet` (lá com `autosave`). `category` existe na
   API, mas não aparece na interface.
+
+### Notas (`/notes`)
+
+`pages/notes/NotesPage.vue` + `features/notes/`. Módulo oculto por padrão. Tela de edição em painéis que ocupa a altura toda:
+no celular, lista e editor se revezam; a partir de `md`, lista e editor lado a lado (listas e tags num bottom sheet); a partir
+de `xl`, também a coluna de listas e tags.
+
+- A lista vem paginada do backend (`GET /notes`, 30 por vez) com os números de cada lista e tag em `meta.counts`; não contar
+  na tela. Mudanças locais passam por `applyNote` no store, que acerta lista, números e editor.
+- `useNoteAutosave` salva título e texto 600 ms depois da última tecla, uma gravação por vez; trocar de nota, voltar, sair da
+  tela ou do app (`visibilitychange`/`pagehide`) salva na hora.
+- Nova nota (botão ou N) entra na lista em uso (favorita, fixada ou com a tag). `/notes?new=1` ("Nova nota" no "+" e na busca)
+  cria uma nota simples em "Todas" e tira o `new` do endereço.
+- Tags num bottom sheet: pílulas que põem e tiram na hora e um campo para criar (nome repetido usa a tag que já existe).
+  Ainda não dá para renomear nem apagar tag pela tela.
 
 ### Lembretes no celular (Configurações)
 

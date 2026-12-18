@@ -35,8 +35,8 @@ function isTyping(target: HTMLElement | null): boolean {
  * Atalhos globais (registrado uma vez no AppLayout):
  * - Ctrl/⌘ K → busca
  * - G + tecla → página (GO_SHORTCUTS)
- * - N → "+" global, exceto nas páginas com `meta.handlesNewKey` (Tarefas, Agenda, Hábitos),
- *   que abrem o próprio formulário.
+ * - N → "+" global, exceto nas páginas com `meta.handlesNewKey` (Tarefas, Agenda, Hábitos, Notas),
+ *   que criam o próprio item.
  *
  * Escuta na fase de captura para rodar antes dos atalhos das páginas e poder consumir a
  * 2ª tecla do "G + tecla" (sem isso, "G N" na tela de Tarefas também criava uma tarefa).

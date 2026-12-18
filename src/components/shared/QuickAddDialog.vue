@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, reactive, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import { useTaskStore } from '@/stores/tasks'
 import { useHabitStore } from '@/stores/habits'
@@ -17,7 +18,7 @@ import type { ModuleKey } from '@/constants/modules'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@ui/sheet'
 import {
   CheckSquare, TrendingDown, TrendingUp, Repeat, CalendarPlus,
-  ArrowLeft, Loader2, Check, ArrowLeftRight, ShoppingCart, Plus,
+  ArrowLeft, Loader2, Check, ArrowLeftRight, ShoppingCart, Plus, FileText,
 } from 'lucide-vue-next'
 import DashboardTick from '@/features/dashboard/components/DashboardTick.vue'
 import { useHabitDay } from '@/features/habits/composables/useHabitDay'
@@ -30,6 +31,7 @@ type QuickAction = QuickAddAction
 
 const ui = useUiStore()
 const auth = useAuthStore()
+const router = useRouter()
 const { takeRequestedAction } = useQuickAdd()
 const taskStore = useTaskStore()
 const habitStore = useHabitStore()
@@ -69,6 +71,12 @@ function selectAction(a: QuickAction) {
   if (a === 'expense' || a === 'income' || a === 'transfer') {
     open.value = false
     setTimeout(() => openTransactionForm({ type: a as TransactionType }), 220)
+    return
+  }
+  if (a === 'note') {
+    // A nota se escreve no editor de Notas: a tela cria uma nova e abre (`?new=1`)
+    open.value = false
+    void router.push({ name: ROUTES.NOTES, query: { new: '1' } })
     return
   }
   if (a === 'shopping') {
@@ -254,6 +262,7 @@ const QUICK_ACTIONS: {
   { id: 'event', label: 'Novo evento', desc: 'Adicionar à agenda', icon: CalendarPlus, bgClass: 'bg-muted', iconClass: 'text-accent-violet', module: 'calendar' },
   { id: 'shopping', label: 'Item de compra', desc: 'Adicionar à lista do mercado', icon: ShoppingCart, bgClass: 'bg-muted', iconClass: 'text-accent-lime', module: 'purchases' },
   { id: 'habit', label: 'Marcar hábito', desc: 'Concluir hábito de hoje', icon: Repeat, bgClass: 'bg-muted', iconClass: 'text-accent-orange', module: 'habits' },
+  { id: 'note', label: 'Nova nota', desc: 'Abrir uma nota em branco', icon: FileText, bgClass: 'bg-muted', iconClass: 'text-accent-amber', module: 'notes' },
 ]
 
 const visibleActions = computed(() =>
