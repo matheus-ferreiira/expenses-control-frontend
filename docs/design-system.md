@@ -38,6 +38,7 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Marcar dias (últimos 7 dias, calendário do mês) | `src/features/habits/components/HabitDay.vue` |
 | Campos que abrem no lugar (criar e editar) | `src/components/shared/FieldsCard.vue` (exemplos: `TaskFieldsCard`, `HabitFieldsCard`) |
 | Título e anotações editados no lugar | `src/components/shared/InlineText.vue` |
+| Liga/desliga (linha com ícone, título, detalhe e switch) | `src/components/shared/AppSwitch.vue` (exemplos: Módulos e Lembretes em Configurações) |
 | Escolha única em sheet ("Só este" ou "todos") | `src/components/shared/ChoiceSheet.vue` |
 | Container de página | `src/components/shared/AppPageContainer.vue` |
 | Bottom sheet de detalhe | `src/features/finance/components/BalanceDetailSheet.vue`, `TransactionDetailSheet.vue` |
@@ -396,6 +397,10 @@ título, urgência e lista, e quando à direita (vermelho só se atrasada).
 Arquivados (recolhido). Cada linha traz nome, frequência, sequência (chama na cor do módulo) e os últimos 7 dias para marcar,
 com hoje à direita; num card largo tudo fica numa linha só (`@container`, `@xl:`). O detalhe segue o de Tarefas, com o mês
 do hábito no meio.
+
+**Configurações** (`SettingsPage.vue`): Conta → Lembretes → Aparência → Módulos. Cada opção é uma linha com ícone em caixa
+`size-8 bg-muted` (verde quando ligada), título, detalhe de 11px e `AppSwitch` à direita. Horário ou antecedência abrem no
+lugar, tocando no detalhe (com a setinha), como em `FieldsCard`: chips para escolhas curtas, campo de hora + "Salvar".
 
 Os outros módulos (Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 

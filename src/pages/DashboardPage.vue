@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, AlertTriangle, ListTodo } from 'lucide-vue-next'
 import { AppPageContainer } from '@/components/shared'
 import AssistantQuickPanel from '@/features/assistant/components/AssistantQuickPanel.vue'
@@ -47,6 +48,28 @@ const overdue = computed(() => data.value?.tasks.overdue ?? [])
 const untimed = computed(() => data.value?.tasks.today_without_time ?? [])
 const untimedCount = computed(
   () => `${untimed.value.filter((t) => t.is_done).length}/${untimed.value.length}`,
+)
+
+// "Fechar o dia" e "Revisão da semana" chegam pelo lembrete (/dashboard?ritual=…): o atalho certo do
+// assistente fica em destaque e a tela vai até ele
+const RITUALS: Record<string, string> = { evening: 'Fechar o dia', weekly: 'Planejar a semana' }
+const route = useRoute()
+const router = useRouter()
+const ritual = ref<string>()
+const assistantCard = ref<HTMLElement | null>(null)
+
+watch(
+  () => route.query.ritual,
+  async (value) => {
+    if (typeof value !== 'string') return
+    ritual.value = RITUALS[value]
+    const query = { ...route.query }
+    delete query.ritual
+    await router.replace({ query })
+    await nextTick()
+    assistantCard.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  },
+  { immediate: true },
 )
 
 const overdueCard = ref<HTMLElement | null>(null)
@@ -102,7 +125,13 @@ function showOverdue() {
         />
 
         <!-- Approving a proposal changes tasks and events: reload the day -->
-        <AssistantQuickPanel :date="data?.date.today" @applied="load({ silent: true })" />
+        <div ref="assistantCard" class="scroll-mt-3">
+          <AssistantQuickPanel
+            :date="data?.date.today"
+            :suggested="ritual"
+            @applied="load({ silent: true })"
+          />
+        </div>
       </div>
 
       <div

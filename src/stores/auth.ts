@@ -4,6 +4,7 @@ import { authApi } from '@/services/api/auth'
 import type { User, LoginCredentials, RegisterPayload } from '@/types/auth'
 import { useFinanceStore } from '@/stores/finance'
 import { isModuleEnabled, type ModuleKey } from '@/constants/modules'
+import { forgetThisDevice } from '@/features/notifications/utils/pushDevice'
 
 const TOKEN_KEY = 'auth_token'
 
@@ -58,6 +59,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout() {
     try {
+      // Antes do logout: o pedido ao servidor ainda precisa do token
+      if (token.value) await forgetThisDevice().catch(() => {})
       if (token.value) await authApi.logout()
     } finally {
       clearAuth()

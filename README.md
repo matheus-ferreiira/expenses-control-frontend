@@ -93,7 +93,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | Módulo | Rota | Descrição |
 |--------|------|-----------|
 | Auth | `/login`, `/forgot-password`, `/reset-password` | Autenticação (e-mail/senha e Google). Cadastro fechado no backend; `/register` mostra o aviso |
-| Hoje (Dashboard) | `/dashboard` | O dia pronto pelo backend: o que vem agora, assistente, agenda de hoje, tarefas atrasadas e sem horário (concluir, passar para amanhã), hábitos (se o módulo estiver ligado), contas a pagar em 7 dias e resumo de finanças |
+| Hoje (Dashboard) | `/dashboard` | O dia pronto pelo backend: o que vem agora, assistente, agenda de hoje, tarefas atrasadas e sem horário (concluir, passar para amanhã), hábitos (se o módulo estiver ligado), contas a pagar em 7 dias e resumo de finanças. Os lembretes "Fechar o dia" e "Revisão da semana" abrem aqui com o atalho do assistente em destaque |
 | **Finanças** | `/finance` | **Visão Geral** (mês, saldo, a confirmar, cartões, categorias, transações) |
 | | `/finance/accounts` | Contas (disponível e guardado, conferência de saldo) |
 | | `/finance/cards` | Cartões, faturas e limite |
@@ -112,7 +112,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | Notas | `/notes` | Notas com tags |
 | Bookmarks | `/bookmarks` | Coleções de links |
 | Cofre | `/vault` | Placeholder ("Cofre não disponível ainda") |
-| Configurações | `/settings` | Perfil, senha e preferências |
+| Configurações | `/settings` | Perfil, senha, lembretes no celular (ligar neste aparelho, testar, o que lembrar e quando), módulos e tema |
 
 ## Padrões de Código
 

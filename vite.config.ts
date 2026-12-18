@@ -22,6 +22,9 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,
+        // Lembretes (web push): mostrar a notificação e tratar os toques. Está no precache, então mudar o
+        // arquivo muda o sw.js e o app instalado recebe a versão nova.
+        importScripts: ['push-sw.js'],
 
         runtimeCaching: [
           {

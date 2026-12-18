@@ -87,13 +87,13 @@ src/
 │   ├── ui/                 shadcn-vue (npx shadcn-vue@latest add <name>)
 │   └── shared/             AppSidebar, CommandPalette, QuickAddDialog, PageHeader, AppPageContainer,
 │                           AppBreadcrumbs, SectionHeader, EmptyState, LoadingState, ConfirmDialog, ChoiceSheet,
-│                           FieldsCard, InlineText, pickers…
+│                           FieldsCard, InlineText, AppSwitch, pickers…
 ├── composables/            useToast, useDebounce, usePagination, useKeyboardShortcut, usePwaUpdate,
 │                           useTransactionFormLauncher, useUserToday
 ├── constants/              routes.ts (ROUTES), api.ts (API_ENDPOINTS), modules.ts (ícone + cor por módulo)
 ├── features/<módulo>/      components/, composables/, types/, utils/, views/ — código de cada módulo
-│                           (auth, bookmarks, calendar, dashboard, finance, habits, notes, prices,
-│                           purchases, reports, tasks)
+│                           (auth, bookmarks, calendar, dashboard, finance, habits, notes, notifications,
+│                           prices, purchases, reports, tasks)
 ├── layouts/                AuthLayout, AppLayout (sidebar desktop + barra inferior mobile + "+" global)
 ├── lib/                    utils.ts (cn), icons.ts (findIcon)
 ├── pages/                  Páginas roteáveis (finance/, prices/, tasks/, habits/, calendar/, notes/,
@@ -147,6 +147,8 @@ nada no navegador a partir de outras listas.
 - `AssistantQuickPanel` (de `features/assistant`) fica na tela; aprovar uma proposta recarrega o dia.
   "Abrir conversa" leva a `/assistant?conversation=<id>`.
 - Módulo oculto em Configurações não aparece: o backend já omite os dados (`habits: null`, tarefas e eventos vazios).
+- `/dashboard?ritual=evening|weekly` (lembretes "Fechar o dia" e "Revisão da semana") destaca o atalho do assistente e
+  tira o `ritual` do endereço. Nada vai para o assistente sem o toque.
 
 ### Agenda (`/calendar`)
 
@@ -160,12 +162,13 @@ escolhido, `CalendarMonthCompact`) no celular.
 - Colocar eventos nos dias por `start_day`/`end_day`; horas pelo fuso do perfil (`useUserTimeZone`, helpers `zoned*`),
   nunca pelo fuso do navegador nem pela data UTC.
 - O store guarda períodos já buscados e refaz a busca depois de cada mudança; não alterar a lista na mão.
-- `/calendar?event=<id da ocorrência>` abre o evento (usado pela Hoje).
+- `/calendar?event=<id da ocorrência>` abre o evento (Hoje e lembretes). Com a tela já aberta, o link novo volta para hoje
+  antes de procurar o evento.
 
 ### Tarefas (`/tasks`)
 
 `pages/tasks/TasksPage.vue` + `features/tasks/`. Aba (`?view=`) e lista (`?list=<id>` ou `none`) ficam na URL;
-`/tasks?task=<id>` abre a tarefa (usado pela Hoje).
+`/tasks?task=<id>` abre a tarefa (Hoje e lembretes; também com a tela já aberta).
 
 - O store carrega **todas** as tarefas em aberto (página a página) e só as 100 concluídas mais recentes + as de hoje.
   O que cada aba mostra e os grupos saem de `tasksInView`/`groupTasks` (`utils/taskHelpers.ts`), também para os contadores.
@@ -193,6 +196,21 @@ escolhido, `CalendarMonthCompact`) no celular.
   `start_date` não dá para marcar: mude "Começou em".
 - `HabitFieldsCard` é o mesmo cartão em `HabitCreateSheet` e em `HabitDetailSheet` (lá com `autosave`). `category` existe na
   API, mas não aparece na interface.
+
+### Lembretes no celular (Configurações)
+
+`features/notifications/` + `public/push-sw.js`. Backend e regras: `../expenses-control-backend/docs/NOTIFICATIONS.md`.
+
+- `NotificationSettingsCard` (seção Lembretes de `SettingsPage`): "Este aparelho" liga, testa e desliga o navegador em uso;
+  "O que lembrar" vale para a conta. As mudanças aparecem na hora e vão ao servidor uma de cada vez (ele regrava o bloco
+  todo). Lembretes de módulo oculto não aparecem.
+- `utils/pushDevice.ts`: permissão, inscrição com a chave pública do servidor (refeita se a chave mudou), `syncThisDevice`
+  (o `AppLayout` reenvia a inscrição ao abrir) e `forgetThisDevice` (no logout, antes de apagar o token).
+- `public/push-sw.js` é JavaScript puro importado pelo service worker gerado (`workbox.importScripts` no `vite.config.ts`):
+  mostra a notificação, faz POST nos botões (link assinado, sem token) e, ao tocar, abre a tela. Com o app aberto, manda
+  `{ type: 'vaultos:open', url }` e `usePushNotifications` troca a rota (só caminhos do app). Teste: `pushWorker.spec.ts`.
+- No `npm run dev` não há service worker: teste com `npm run build` + `npx vite preview --port 5176`. O Chromium sem janela do
+  Playwright responde "denied" para notificações; use `channel: 'chromium'`.
 
 ## Path Aliases
 
@@ -291,7 +309,8 @@ VITE_API_URL=https://vault-api.matheus-dev.com
 
 Imagem Docker (`Dockerfile`) com build Vite servido por nginx (`nginx.conf`). `nixpacks.toml` não é usado.
 O PWA busca uma versão nova ao voltar para o app, ao ganhar foco, ao voltar a ficar online e a cada 5 minutos
-(`usePwaUpdate`); a chamada à API nunca é cacheada.
+(`usePwaUpdate`); a chamada à API nunca é cacheada. O nginx não guarda cache de nada que termina em `sw.js`
+(`sw.js` e `push-sw.js`); o `push-sw.js` também está no precache, então mudá-lo muda o `sw.js`.
 
 ## Regras de Qualidade
 

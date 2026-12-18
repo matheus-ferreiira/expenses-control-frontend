@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { AppPageContainer, PageHeader } from '@/components/shared'
+import { AppPageContainer, AppSwitch, PageHeader } from '@/components/shared'
+import NotificationSettingsCard from '@/features/notifications/components/NotificationSettingsCard.vue'
 import { Avatar, AvatarFallback } from '@ui/avatar'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
@@ -115,7 +116,7 @@ async function toggleModule(key: ModuleKey) {
 <template>
   <AppPageContainer>
     <!-- Header -->
-    <PageHeader title="Configurações" subtitle="Conta, módulos e preferências do sistema" />
+    <PageHeader title="Configurações" subtitle="Conta, lembretes, módulos e aparência" />
 
     <!-- Conta -->
     <section class="mb-8">
@@ -238,6 +239,17 @@ async function toggleModule(key: ModuleKey) {
       </div>
     </section>
 
+    <!-- Lembretes no celular -->
+    <section class="mb-8">
+      <h2 class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+        Lembretes
+      </h2>
+      <p class="text-[12px] text-muted-foreground mb-4">
+        Avisos no celular, mesmo com o app fechado. Ligue em cada aparelho onde quer receber.
+      </p>
+      <NotificationSettingsCard />
+    </section>
+
     <!-- Aparência -->
     <section class="mb-8">
       <h2 class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
@@ -304,22 +316,12 @@ async function toggleModule(key: ModuleKey) {
             <p class="text-[13px] font-medium text-foreground">{{ mod.label }}</p>
             <p class="text-[11px] text-muted-foreground truncate">{{ mod.description }}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="auth.moduleEnabled(mod.key)"
-            :aria-label="`Mostrar ${mod.label}`"
-            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0"
-            :class="auth.moduleEnabled(mod.key) ? 'bg-primary' : 'bg-muted'"
-            :disabled="savingModule === mod.key"
-            @click="toggleModule(mod.key)"
-          >
-            <span
-              class="inline-block size-4 transform rounded-full bg-background  transition-transform"
-              :class="auth.moduleEnabled(mod.key) ? 'translate-x-6' : 'translate-x-1'"
-            />
-            <Loader2 v-if="savingModule === mod.key" :size="10" class="absolute right-1 animate-spin text-background" />
-          </button>
+          <AppSwitch
+            :model-value="auth.moduleEnabled(mod.key)"
+            :label="`Mostrar ${mod.label}`"
+            :busy="savingModule === mod.key"
+            @update:model-value="toggleModule(mod.key)"
+          />
         </div>
       </div>
     </section>

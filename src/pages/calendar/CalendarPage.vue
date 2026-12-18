@@ -92,17 +92,27 @@ function showWeekOf(day: CalendarDay) {
   nav.setView('week')
 }
 
-/** Hoje links here with the event to open (/calendar?event=<occurrence id>) */
-async function openLinkedEvent() {
+/** Hoje and the reminders link here with the event to open (/calendar?event=<occurrence id>) */
+async function openLinkedEvent(loading: Promise<unknown> = firstLoad) {
   const id = route.query.event
   if (typeof id !== 'string') return
-  await firstLoad
+  await loading
   await router.replace({ query: {} })
   await nextTick()
   const event = store.events.find((e) => e.id === id)
   if (event) sheet.value?.openEdit(event)
   else if (loaded.value) toast.info('Esse evento não está mais na agenda')
 }
+
+// With the page already open (a reminder tapped while the app is open): the event is today's, so go to today first
+watch(
+  () => route.query.event,
+  (id) => {
+    if (typeof id !== 'string') return
+    nav.goTo(today.value)
+    void openLinkedEvent(nextTick().then(() => load()))
+  },
+)
 
 // ── Dragging to another day (month, desktop) ──────────────────────────────────
 /** A repeating event moves only on the day dragged; the series is changed in the form. */

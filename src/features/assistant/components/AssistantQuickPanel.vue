@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { ArrowUpRight, LoaderCircle, Send, Sparkles } from 'lucide-vue-next'
 import AssistantProposal from './AssistantProposal.vue'
@@ -20,10 +20,13 @@ const props = withDefaults(
     title?: string
     /** Shortcut chips, sent as they are. Pass [] to hide them. */
     shortcuts?: string[]
+    /** Shortcut to highlight (a reminder brought the user here); the highlight goes away once it is sent */
+    suggested?: string
   }>(),
   {
     date: undefined,
     title: 'Assistente',
+    suggested: undefined,
     shortcuts: () => [
       'Planejar meu dia',
       'Reprogramar atrasadas',
@@ -45,6 +48,12 @@ const question = ref('')
 const conversationId = ref<string | null>(null)
 const reply = ref<AssistantMessage | null>(null)
 let retry: { conversation: string; message: string; date: string; request_id: string } | null = null
+
+const highlighted = ref(props.suggested)
+watch(
+  () => props.suggested,
+  (value) => (highlighted.value = value),
+)
 
 const timezone = computed(() => auth.user?.timezone || 'America/Sao_Paulo')
 function localDate(value: Date): string {
@@ -104,6 +113,7 @@ async function load() {
 async function send(text?: string) {
   const message = (text ?? draft.value).trim()
   if (!message || busy.value || !configured.value) return
+  if (message === highlighted.value) highlighted.value = undefined
   busy.value = true
   sending.value = true
   error.value = ''
@@ -182,13 +192,19 @@ onMounted(load)
     </div>
 
     <template v-else-if="configured">
+      <p v-if="highlighted && shortcuts.includes(highlighted)" class="text-[12px] text-muted-foreground">
+        Do lembrete: toque em “{{ highlighted }}” para revisar com o assistente.
+      </p>
       <div v-if="shortcuts.length" class="flex flex-wrap gap-1.5">
         <button
           v-for="shortcut in shortcuts"
           :key="shortcut"
           type="button"
           :disabled="busy"
-          class="h-8 px-3 rounded-full bg-muted text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-primary"
+          class="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-primary"
+          :class="shortcut === highlighted
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-muted text-muted-foreground hover:text-foreground'"
           @click="send(shortcut)"
         >
           {{ shortcut }}

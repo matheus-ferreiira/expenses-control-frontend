@@ -39,8 +39,11 @@ const proposal: AssistantMessage = {
   ],
 }
 
-const mountPanel = () =>
-  mount(AssistantQuickPanel, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+const mountPanel = (props: { suggested?: string } = {}) =>
+  mount(AssistantQuickPanel, {
+    props,
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -80,6 +83,22 @@ describe('AssistantQuickPanel', () => {
     await flushPromises()
     expect(assistantApi.approve).toHaveBeenCalledWith('new', 'reply', [0])
     expect(wrapper.emitted('applied')).toHaveLength(1)
+  })
+
+  it('highlights the shortcut a reminder suggested until it is sent', async () => {
+    const wrapper = mountPanel({ suggested: 'Fechar o dia' })
+    await flushPromises()
+    const chip = () => wrapper.findAll('button').find((b) => b.text() === 'Fechar o dia')!
+
+    expect(chip().classes()).toContain('bg-primary')
+    expect(wrapper.text()).toContain('Do lembrete: toque em “Fechar o dia”')
+    expect(wrapper.findAll('button').find((b) => b.text() === 'Planejar meu dia')!.classes()).not.toContain('bg-primary')
+
+    await chip().trigger('click')
+    await flushPromises()
+    expect(assistantApi.send).toHaveBeenCalledWith('new', expect.objectContaining({ message: 'Fechar o dia' }))
+    expect(chip().classes()).not.toContain('bg-primary')
+    expect(wrapper.text()).not.toContain('Do lembrete')
   })
 
   it("continues today's conversation and keeps the request ID when retrying", async () => {

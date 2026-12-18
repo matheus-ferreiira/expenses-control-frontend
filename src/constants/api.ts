@@ -135,4 +135,10 @@ export const API_ENDPOINTS = {
     TAGS: `${API_BASE}/note-tags`,
     TAG_DETAIL: (id: string) => `${API_BASE}/note-tags/${id}`,
   },
+  NOTIFICATIONS: {
+    PUBLIC_KEY: `${API_BASE}/push/public-key`,
+    SUBSCRIPTIONS: `${API_BASE}/push/subscriptions`,
+    TEST: `${API_BASE}/push/test`,
+    PREFERENCES: `${API_BASE}/notifications/preferences`,
+  },
 } as const

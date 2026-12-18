@@ -1,3 +1,4 @@
+import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,9 +14,12 @@ vi.mock('@/services/api/dashboard', () => ({
   dashboardApi: { get: vi.fn(), completeTask: vi.fn(), reopenTask: vi.fn(), moveTask: vi.fn() },
 }))
 const push = vi.fn()
+const replace = vi.fn()
+const route = reactive({ query: {} as Record<string, string> })
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
+  useRoute: () => route,
 }))
 
 const task = (over: Partial<DashboardTask>): DashboardTask => ({
@@ -81,6 +85,7 @@ async function open(modules: Record<string, boolean> = {}) {
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.resetAllMocks()
+  route.query = {}
   vi.mocked(dashboardApi.get).mockResolvedValue(payload())
 })
 
@@ -160,6 +165,18 @@ describe('Hoje', () => {
     useFinanceStore().transactionsVersion++
     await flushPromises()
     expect(dashboardApi.get).toHaveBeenCalledTimes(3)
+  })
+
+  it('a ritual reminder highlights its assistant shortcut and leaves the address clean', async () => {
+    route.query = { ritual: 'evening', from: 'push' }
+    const wrapper = await open()
+
+    expect(wrapper.get('assistant-quick-panel-stub').attributes('suggested')).toBe('Fechar o dia')
+    expect(replace).toHaveBeenCalledWith({ query: { from: 'push' } })
+
+    route.query = { ritual: 'weekly' }
+    await flushPromises()
+    expect(wrapper.get('assistant-quick-panel-stub').attributes('suggested')).toBe('Planejar a semana')
   })
 
   it('offers to try again when the day does not load', async () => {

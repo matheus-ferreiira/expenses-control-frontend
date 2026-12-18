@@ -133,7 +133,7 @@ watch(
   },
 )
 
-/** Links para uma tarefa: /tasks?task=<id> (usado pela Hoje) */
+/** Links para uma tarefa: /tasks?task=<id> (Hoje e lembretes; com a tela aberta, pelo watch abaixo) */
 async function openLinkedTask() {
   const id = route.query.task
   if (typeof id !== 'string') return
@@ -150,6 +150,13 @@ async function openLinkedTask() {
   if (task) openDetail(store.tasks.find((t) => t.id === id) ?? task)
   else if (!failed.value) toast.info('Essa tarefa não existe mais')
 }
+
+watch(
+  () => route.query.task,
+  (id) => {
+    if (typeof id === 'string') void openLinkedTask()
+  },
+)
 
 const busy = ref(new Set<string>())
 

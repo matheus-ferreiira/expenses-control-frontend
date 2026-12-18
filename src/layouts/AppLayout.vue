@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useKeyboardShortcut } from '@/composables/useKeyboardShortcut'
 import { useTransactionFormLauncher } from '@/composables/useTransactionFormLauncher'
+import { usePushNotifications } from '@/features/notifications/composables/usePushNotifications'
 import AppSidebar from '@/components/shared/AppSidebar.vue'
 import CommandPalette from '@/components/shared/CommandPalette.vue'
 import QuickAddDialog from '@/components/shared/QuickAddDialog.vue'
@@ -20,6 +21,7 @@ const ui = useUiStore()
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+usePushNotifications()
 useKeyboardShortcut()
 const { transactionFormOpen, transactionFormPrefill } = useTransactionFormLauncher()
 

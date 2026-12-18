@@ -30,6 +30,7 @@ export { default as AppNumberStepper } from './AppNumberStepper.vue'
 export { default as FieldsCard } from './FieldsCard.vue'
 export type { FieldRow } from './FieldsCard.vue'
 export { default as InlineText } from './InlineText.vue'
+export { default as AppSwitch } from './AppSwitch.vue'
 
 // Pickers
 export { default as IconPicker } from './IconPicker.vue'
