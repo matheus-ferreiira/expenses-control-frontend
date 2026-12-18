@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
-import { Calendar, ChevronDown, Clock, Flag, FolderOpen, Hourglass, Repeat } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { Calendar, Clock, Flag, FolderOpen, Hourglass, Repeat } from 'lucide-vue-next'
+import { FieldsCard, type FieldRow } from '@/components/shared'
 import { useTaskListStore } from '@/stores/taskLists'
 import { TASK_PRIORITY_LABELS, type TaskFields } from '@/types/tasks'
 import { isOverdue, today } from '@/utils/date'
@@ -44,9 +45,7 @@ const repeats = computed(() => props.fields.recurrence_type !== 'none')
 const savedRule = computed(() => recurrenceDraftFrom(props.fields.recurrence_type, props.fields.recurrence_config))
 
 // ── Linhas ───────────────────────────────────────────────────────────────────
-interface Row { id: TaskFieldId; icon: Component; label: string; value: string; tone: string }
-
-const rows = computed<Row[]>(() => {
+const rows = computed<FieldRow<TaskFieldId>[]>(() => {
   const f = props.fields
   const list = listStore.lists.find((l) => l.id === f.task_list_id)
   const late = !!f.due_date && !props.done && isOverdue(f.due_date)
@@ -76,10 +75,6 @@ function resetDrafts() {
   ruleDraft.value = savedRule.value
 }
 watch([() => props.fields.due_time, savedRule, openField], resetDrafts, { immediate: true })
-
-function toggle(id: TaskFieldId) {
-  openField.value = openField.value === id ? null : id
-}
 
 /** Só sai o que mudou; no detalhe, a linha fecha porque a mudança já foi salva */
 function change(patch: Partial<TaskFields>) {
@@ -131,95 +126,72 @@ const timeChanged = computed(() => !!timeDraft.value && timeDraft.value !== (pro
 </script>
 
 <template>
-  <div class="rounded-lg bg-card divide-y divide-border overflow-hidden">
-    <div v-for="row in rows" :key="row.id">
-      <button
-        type="button"
-        class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-        :aria-expanded="openField === row.id"
-        @click="toggle(row.id)"
-      >
-        <component :is="row.icon" :size="15" class="shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span class="shrink-0 text-[13px] text-muted-foreground">{{ row.label }}</span>
-        <span class="min-w-0 flex-1 truncate text-right text-[13px] font-medium" :class="row.tone">
-          {{ row.value }}
-        </span>
-        <ChevronDown
-          :size="14"
-          class="shrink-0 text-muted-foreground transition-transform"
-          :class="openField === row.id && 'rotate-180'"
-          aria-hidden="true"
+  <FieldsCard v-slot="{ id }" v-model:open-field="openField" :rows="rows">
+    <TaskDatePicker
+      v-if="id === 'date'"
+      :model-value="fields.due_date"
+      :required="repeats"
+      @update:model-value="setDate"
+    />
+
+    <div v-else-if="id === 'time'" class="space-y-2">
+      <div class="flex items-center gap-2">
+        <input
+          type="time"
+          :value="timeDraft"
+          aria-label="Horário"
+          class="h-10 flex-1 min-w-0 rounded-lg bg-muted px-3 text-[14px] text-foreground tabular-nums outline-none [color-scheme:dark] focus-visible:ring-2 focus-visible:ring-primary"
+          @input="onTime(($event.target as HTMLInputElement).value)"
+          @keydown.enter.prevent="autosave && timeChanged && setTime(timeDraft)"
         />
-      </button>
-
-      <div v-if="openField === row.id" class="px-4 pt-1 pb-4">
-        <TaskDatePicker
-          v-if="row.id === 'date'"
-          :model-value="fields.due_date"
-          :required="repeats"
-          @update:model-value="setDate"
-        />
-
-        <div v-else-if="row.id === 'time'" class="space-y-2">
-          <div class="flex items-center gap-2">
-            <input
-              type="time"
-              :value="timeDraft"
-              aria-label="Horário"
-              class="h-10 flex-1 min-w-0 rounded-lg bg-muted px-3 text-[14px] text-foreground tabular-nums outline-none [color-scheme:dark] focus-visible:ring-2 focus-visible:ring-primary"
-              @input="onTime(($event.target as HTMLInputElement).value)"
-              @keydown.enter.prevent="autosave && timeChanged && setTime(timeDraft)"
-            />
-            <button
-              v-if="fields.due_time"
-              type="button"
-              class="h-10 px-3 rounded-lg bg-muted text-[13px] font-medium text-muted-foreground hover:text-foreground"
-              @click="setTime(null)"
-            >Tirar</button>
-            <button
-              v-if="autosave"
-              type="button"
-              class="h-10 px-4 rounded-lg bg-primary text-[13px] font-medium text-primary-foreground disabled:opacity-40"
-              :disabled="!timeChanged"
-              @click="setTime(timeDraft)"
-            >Salvar</button>
-          </div>
-          <p v-if="!fields.due_date" class="text-[11px] text-muted-foreground">Sem data, o horário fica para hoje.</p>
-        </div>
-
-        <div v-else-if="row.id === 'recurrence'" class="space-y-3">
-          <TaskRecurrencePicker :model-value="ruleDraft" @update:model-value="onRule" />
-          <p v-if="autosave && repeats" class="text-[11px] text-muted-foreground">
-            {{ ruleDraft.type === 'none' ? 'A rotina para e esta tarefa fica.' : 'Vale para esta e para as próximas.' }}
-          </p>
-          <p v-else-if="!fields.due_date" class="text-[11px] text-muted-foreground">Sem data, começa hoje.</p>
-          <button
-            v-if="autosave"
-            type="button"
-            class="w-full h-10 rounded-lg bg-primary text-[13px] font-medium text-primary-foreground disabled:opacity-40"
-            :disabled="!ruleChanged"
-            @click="setRule(ruleDraft)"
-          >Salvar repetição</button>
-        </div>
-
-        <TaskListPicker
-          v-else-if="row.id === 'list'"
-          :model-value="fields.task_list_id"
-          @update:model-value="change({ task_list_id: $event })"
-        />
-
-        <TaskPriorityPicker
-          v-else-if="row.id === 'priority'"
-          :model-value="fields.priority"
-          @update:model-value="change({ priority: $event })"
-        />
-
-        <TaskEstimatePicker
-          v-else
-          :model-value="fields.estimated_minutes"
-          @update:model-value="change({ estimated_minutes: $event })"
-        />
+        <button
+          v-if="fields.due_time"
+          type="button"
+          class="h-10 px-3 rounded-lg bg-muted text-[13px] font-medium text-muted-foreground hover:text-foreground"
+          @click="setTime(null)"
+        >Tirar</button>
+        <button
+          v-if="autosave"
+          type="button"
+          class="h-10 px-4 rounded-lg bg-primary text-[13px] font-medium text-primary-foreground disabled:opacity-40"
+          :disabled="!timeChanged"
+          @click="setTime(timeDraft)"
+        >Salvar</button>
       </div>
+      <p v-if="!fields.due_date" class="text-[11px] text-muted-foreground">Sem data, o horário fica para hoje.</p>
     </div>
-  </div>
+
+    <div v-else-if="id === 'recurrence'" class="space-y-3">
+      <TaskRecurrencePicker :model-value="ruleDraft" @update:model-value="onRule" />
+      <p v-if="autosave && repeats" class="text-[11px] text-muted-foreground">
+        {{ ruleDraft.type === 'none' ? 'A rotina para e esta tarefa fica.' : 'Vale para esta e para as próximas.' }}
+      </p>
+      <p v-else-if="!fields.due_date" class="text-[11px] text-muted-foreground">Sem data, começa hoje.</p>
+      <button
+        v-if="autosave"
+        type="button"
+        class="w-full h-10 rounded-lg bg-primary text-[13px] font-medium text-primary-foreground disabled:opacity-40"
+        :disabled="!ruleChanged"
+        @click="setRule(ruleDraft)"
+      >Salvar repetição</button>
+    </div>
+
+    <TaskListPicker
+      v-else-if="id === 'list'"
+      :model-value="fields.task_list_id"
+      @update:model-value="change({ task_list_id: $event })"
+    />
+
+    <TaskPriorityPicker
+      v-else-if="id === 'priority'"
+      :model-value="fields.priority"
+      @update:model-value="change({ priority: $event })"
+    />
+
+    <TaskEstimatePicker
+      v-else
+      :model-value="fields.estimated_minutes"
+      @update:model-value="change({ estimated_minutes: $event })"
+    />
+  </FieldsCard>
 </template>

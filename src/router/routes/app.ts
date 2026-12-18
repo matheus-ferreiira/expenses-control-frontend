@@ -32,7 +32,7 @@ export const appRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'tasks/:id',
-        redirect: (to) => ({ name: ROUTES.TASKS, query: { task: String(to.params.id) } }),
+        redirect: (to) => ({ name: ROUTES.TASKS, params: {}, query: { task: String(to.params.id) } }),
       },
       {
         path: 'habits',
@@ -42,9 +42,7 @@ export const appRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'habits/:id',
-        name: ROUTES.HABIT_DETAIL,
-        component: () => import('@/pages/habits/HabitDetailPage.vue'),
-        meta: { module: 'habits' },
+        redirect: (to) => ({ name: ROUTES.HABITS, params: {}, query: { habit: String(to.params.id) } }),
       },
       {
         path: 'calendar',

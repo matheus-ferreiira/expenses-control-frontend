@@ -13,7 +13,8 @@ import { useToast } from '@/composables/useToast'
 import { useTaskListStore } from '@/stores/taskLists'
 import { useTaskStore } from '@/stores/tasks'
 import type { TaskList } from '@/types/tasks'
-import { NO_LIST, firstApiError, isTaskOpen, tasksInList, type TaskListFilter } from '../utils/taskHelpers'
+import { firstApiError } from '@/utils/apiError'
+import { NO_LIST, isTaskOpen, tasksInList, type TaskListFilter } from '../utils/taskHelpers'
 
 /**
  * As listas, com quantas tarefas em aberto cada uma tem: tocar filtra a tela. Também cria, renomeia e

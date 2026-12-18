@@ -32,12 +32,9 @@ export const API_ENDPOINTS = {
     BASE: `${API_BASE}/habits`,
     DETAIL: (id: string) => `${API_BASE}/habits/${id}`,
     LOG: (id: string) => `${API_BASE}/habits/${id}/log`,
-    UNLOG: (id: string) => `${API_BASE}/habits/${id}/log`,
     ARCHIVE: (id: string) => `${API_BASE}/habits/${id}/archive`,
     UNARCHIVE: (id: string) => `${API_BASE}/habits/${id}/unarchive`,
-    STATS: (id: string) => `${API_BASE}/habits/${id}/stats`,
     HEATMAP: (id: string) => `${API_BASE}/habits/${id}/heatmap`,
-    TODAY: `${API_BASE}/habits/today`,
   },
   FINANCE: {
     ACCOUNTS: `${API_BASE}/finance/accounts`,

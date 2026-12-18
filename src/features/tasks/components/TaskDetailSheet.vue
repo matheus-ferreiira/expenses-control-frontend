@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowLeft, CalendarDays, CheckCircle2, Repeat, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@ui/sheet'
-import { ChoiceSheet, ConfirmDialog } from '@/components/shared'
+import { ChoiceSheet, ConfirmDialog, InlineText } from '@/components/shared'
 import { useToast } from '@/composables/useToast'
 import { useTaskStore } from '@/stores/tasks'
 import { formatDate, formatDateTime } from '@/utils/date'
 import type { Task, TaskDeleteScope, UpdateTaskPayload } from '@/types/tasks'
-import { firstApiError, isTaskRecurring, type TaskFieldId } from '../utils/taskHelpers'
+import { firstApiError } from '@/utils/apiError'
+import { isTaskRecurring, type TaskFieldId } from '../utils/taskHelpers'
 import TaskFieldsCard from './TaskFieldsCard.vue'
 import TaskRecurrenceHistory from './TaskRecurrenceHistory.vue'
 import TaskSubtaskList from './TaskSubtaskList.vue'
@@ -38,41 +39,9 @@ async function save(patch: UpdateTaskPayload) {
   }
 }
 
-// ── Título e anotações: tocar no texto edita, sair do campo salva ────────────
-const editing = ref<'title' | 'description' | null>(null)
-const draft = ref('')
-const draftInput = ref<HTMLTextAreaElement | null>(null)
-
-async function edit(field: 'title' | 'description') {
-  draft.value = props.task?.[field] ?? ''
-  editing.value = field
-  await nextTick()
-  draftInput.value?.focus()
-  draftInput.value?.setSelectionRange(draft.value.length, draft.value.length)
-}
-
-function commit() {
-  const field = editing.value
-  editing.value = null
-  if (!field || !props.task) return
-  const text = draft.value.trim()
-  if (text === (props.task[field] ?? '') || (field === 'title' && !text)) return
-  void save(field === 'title' ? { title: text } : { description: text || null })
-}
-
-/** Esc cancela o texto em edição antes de fechar o sheet */
-function onEscape(e: KeyboardEvent) {
-  if (!editing.value) return
-  e.preventDefault()
-  editing.value = null
-}
-
 const openField = ref<TaskFieldId | null>(null)
 
-watch([() => props.open, () => props.task?.id], () => {
-  editing.value = null
-  openField.value = null
-})
+watch([() => props.open, () => props.task?.id], () => (openField.value = null))
 
 // ── Concluir e excluir ───────────────────────────────────────────────────────
 function toggleDone() {
@@ -135,7 +104,6 @@ async function subtask(action: (taskId: string) => Promise<unknown>, failure: st
       side="bottom"
       class="rounded-t-2xl border-t-2 border-primary bg-background p-0 max-w-lg mx-auto max-h-[92dvh] flex flex-col focus:outline-none [&>button]:hidden"
       @open-auto-focus.prevent
-      @escape-key-down="onEscape"
     >
       <div class="mx-auto mt-3 h-1 w-10 rounded-full bg-border shrink-0" />
 
@@ -163,47 +131,25 @@ async function subtask(action: (taskId: string) => Promise<unknown>, failure: st
 
         <div class="flex-1 overflow-y-auto px-4 py-5 space-y-5">
           <div class="space-y-2">
-            <textarea
-              v-if="editing === 'title'"
-              ref="draftInput"
-              v-model="draft"
-              rows="2"
-              maxlength="500"
-              aria-label="Título"
-              class="w-full rounded-lg bg-card px-3 py-2 text-[18px] font-semibold leading-snug text-foreground resize-none outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              @blur="commit"
-              @keydown.enter.prevent="commit"
+            <InlineText
+              :key="`title-${task.id}`"
+              :value="task.title"
+              kind="title"
+              :maxlength="500"
+              :done="isCompleted"
+              @save="$event && save({ title: $event })"
             />
-            <button
-              v-else
-              type="button"
-              class="w-full text-left text-[18px] font-semibold leading-snug break-words hover:opacity-80 transition-opacity"
-              :class="isCompleted ? 'line-through text-muted-foreground' : 'text-foreground'"
-              :aria-label="`Editar título: ${task.title}`"
-              @click="edit('title')"
-            >{{ task.title }}</button>
 
             <p v-if="isCompleted && task.completed_at" class="text-[12px] text-success">
               Concluída em {{ formatDateTime(task.completed_at) }}
             </p>
 
-            <textarea
-              v-if="editing === 'description'"
-              ref="draftInput"
-              v-model="draft"
-              rows="4"
-              aria-label="Anotações"
-              placeholder="Anotações"
-              class="w-full rounded-lg bg-card px-3 py-2.5 text-[14px] leading-relaxed text-foreground resize-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary"
-              @blur="commit"
+            <InlineText
+              :key="`notes-${task.id}`"
+              :value="task.description"
+              kind="notes"
+              @save="save({ description: $event })"
             />
-            <button
-              v-else
-              type="button"
-              class="w-full text-left text-[14px] leading-relaxed text-muted-foreground whitespace-pre-line break-words hover:text-foreground transition-colors"
-              :aria-label="task.description ? 'Editar anotações' : undefined"
-              @click="edit('description')"
-            >{{ task.description || 'Adicionar anotações' }}</button>
           </div>
 
           <TaskFieldsCard

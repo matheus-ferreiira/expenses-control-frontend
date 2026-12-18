@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { Flame } from 'lucide-vue-next'
 import DashboardCardHeader from './DashboardCardHeader.vue'
 import DashboardTick from './DashboardTick.vue'
@@ -7,7 +8,7 @@ import { ROUTES } from '@/constants/routes'
 import { streakLabel } from '@/features/habits/utils/habitHelpers'
 import type { DashboardHabit, DashboardHabits } from '@/types/dashboard'
 
-/** Habits due today, with a tick to mark or unmark. Only shown while the Hábitos module is on. */
+/** Habits due today: the tick marks or unmarks, the name opens it. Only shown while the Hábitos module is on. */
 const props = defineProps<{
   habits: DashboardHabits
   busyIds: Set<string>
@@ -36,12 +37,13 @@ const count = computed(() => (props.habits.total > 0 ? `${props.habits.done}/${p
           :label="habit.done_today ? `Desmarcar ${habit.name}` : `Marcar ${habit.name}`"
           @toggle="emit('toggle', habit)"
         />
-        <p
-          class="min-w-0 flex-1 text-[14px] font-medium truncate"
+        <RouterLink
+          :to="{ name: ROUTES.HABITS, query: { habit: habit.id } }"
+          class="min-w-0 flex-1 text-[14px] font-medium truncate hover:opacity-80 transition-opacity"
           :class="habit.done_today ? 'text-muted-foreground' : 'text-foreground'"
         >
           {{ habit.name }}
-        </p>
+        </RouterLink>
         <span
           v-if="habit.current_streak > 1"
           class="shrink-0 text-[12px] tabular-nums text-muted-foreground whitespace-nowrap"

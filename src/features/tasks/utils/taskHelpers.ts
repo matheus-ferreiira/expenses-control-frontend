@@ -98,14 +98,6 @@ export function formatEstimate(min: number): string {
 }
 
 /** Primeira mensagem de validação que o backend devolveu (422), se houver */
-export function firstApiError(e: unknown): string | null {
-  const errors = (e as { response?: { data?: { errors?: Record<string, string[]> } } })?.response
-    ?.data?.errors
-  if (!errors) return null
-  const first = Object.values(errors)[0]
-  return first?.[0] ?? null
-}
-
 // ── Datas ────────────────────────────────────────────────────────────────────
 
 /** Dia YYYY-MM-DD a `days` dias de `from` (hoje, se não vier) */

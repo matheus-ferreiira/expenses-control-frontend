@@ -60,7 +60,7 @@ const selectedEntry = computed(() => findIcon(props.modelValue))
           :class="[
             'flex items-center justify-center w-8 h-8 rounded-md transition-all',
             modelValue === icon.name
-              ? 'bg-violet-500/20 text-violet-400 ring-1 ring-violet-500/50'
+              ? 'bg-primary/15 text-primary'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground',
           ]"
           @click="emit('update:modelValue', icon.name)"
@@ -85,7 +85,7 @@ const selectedEntry = computed(() => findIcon(props.modelValue))
             :class="[
               'flex items-center justify-center w-8 h-8 rounded-md transition-all',
               modelValue === icon.name
-                ? 'bg-violet-500/20 text-violet-400 ring-1 ring-violet-500/50'
+                ? 'bg-primary/15 text-primary'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             ]"
             @click="emit('update:modelValue', icon.name)"

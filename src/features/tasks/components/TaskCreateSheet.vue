@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@ui/sheet'
 import { useToast } from '@/composables/useToast'
 import { useTaskStore } from '@/stores/tasks'
 import type { TaskFields } from '@/types/tasks'
-import { firstApiError } from '../utils/taskHelpers'
+import { firstApiError } from '@/utils/apiError'
 import TaskFieldsCard from './TaskFieldsCard.vue'
 
 /** Criar tarefa. Já vem com a data e a lista do que está na tela (aba Hoje, lista filtrada). */

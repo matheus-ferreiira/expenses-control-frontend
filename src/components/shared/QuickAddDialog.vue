@@ -14,13 +14,15 @@ import { useTransactionFormLauncher } from '@/composables/useTransactionFormLaun
 import { useQuickAdd, type QuickAddAction } from '@/composables/useQuickAdd'
 import { useAuthStore } from '@/stores/auth'
 import type { ModuleKey } from '@/constants/modules'
-import { Sheet, SheetContent } from '@ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@ui/sheet'
 import {
   CheckSquare, TrendingDown, TrendingUp, Repeat, CalendarPlus,
   ArrowLeft, Loader2, Check, ArrowLeftRight, ShoppingCart, Plus,
 } from 'lucide-vue-next'
-import { findIcon } from '@/lib/icons'
-import { isCompletedToday } from '@/features/habits/utils/habitHelpers'
+import DashboardTick from '@/features/dashboard/components/DashboardTick.vue'
+import { useHabitDay } from '@/features/habits/composables/useHabitDay'
+import { userToday } from '@/composables/useUserToday'
+import { ROUTES } from '@/constants/routes'
 import { DatePicker } from '@/components/ui/date-picker'
 import type { TransactionType } from '@/types/finance'
 
@@ -56,7 +58,8 @@ watch(open, (val) => {
     return
   }
   clearTimeout(resetTimer)
-  if (auth.moduleEnabled('habits') && !habitStore.habits.length) habitStore.fetchHabits()
+  // Sempre de novo: a Hoje marca hábitos direto na API, e o dia pode ter virado
+  if (auth.moduleEnabled('habits')) habitStore.fetchHabits().catch(() => {})
   // Aberto já num formulário (ex.: "Nova tarefa" na busca)
   const requested = takeRequestedAction()
   if (requested && visibleActions.value.some((a) => a.id === requested)) selectAction(requested)
@@ -88,7 +91,6 @@ function resetAll() {
   resetTaskForm()
   resetEventForm()
   resetShoppingForm()
-  selectedHabits.value = new Set()
 }
 
 // ── Task form ────────────────────────────────────────────────────────────────
@@ -123,38 +125,10 @@ async function submitTask() {
   }
 }
 
-// ── Habit toggle form ────────────────────────────────────────────────────────
+// ── Marcar hábito ────────────────────────────────────────────────────────────
 
-const selectedHabits = ref<Set<string>>(new Set())
-
-const todayActiveHabits = computed(() =>
-  habitStore.habits.filter((h) => h.is_active).slice(0, 8),
-)
-
-function toggleHabit(id: string) {
-  const habit = habitStore.habits.find((h) => h.id === id)
-  if (habit && isCompletedToday(habit)) return
-  if (selectedHabits.value.has(id)) selectedHabits.value.delete(id)
-  else selectedHabits.value.add(id)
-}
-
-async function submitHabits() {
-  if (selectedHabits.value.size === 0) {
-    close()
-    return
-  }
-  submitting.value = true
-  try {
-    await Promise.all([...selectedHabits.value].map((id) => habitStore.optimisticLog(id)))
-    toast.success('Hábitos registrados')
-    selectedHabits.value = new Set()
-    close()
-  } catch {
-    toast.error('Erro ao registrar hábitos')
-  } finally {
-    submitting.value = false
-  }
-}
+const { setDay } = useHabitDay()
+const habitsToday = computed(() => habitStore.habits.filter((h) => h.due_today))
 
 // ── Shopping item form ───────────────────────────────────────────────────────
 // Captura em 2 toques: sem lista ativa, cria uma automaticamente — o dialog de
@@ -293,6 +267,8 @@ const visibleActions = computed(() =>
       class="rounded-t-2xl border-t-2 border-primary bg-background p-0 max-h-[92vh] overflow-y-auto [&>button]:hidden">
       <!-- Drag handle -->
       <div class="mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-border" />
+      <SheetTitle class="sr-only">Adicionar</SheetTitle>
+      <SheetDescription class="sr-only">Escolha o que registrar</SheetDescription>
 
       <!-- ── Action menu ── -->
       <template v-if="!action">
@@ -351,51 +327,36 @@ const visibleActions = computed(() =>
         </form>
       </template>
 
-      <!-- ── Habit Toggle Form ── -->
+      <!-- ── Marcar hábito: cada toque já salva ── -->
       <template v-else-if="action === 'habit'">
-        <form class="flex flex-col" @submit.prevent="submitHabits">
+        <div class="flex flex-col">
           <header class="flex items-center gap-2 px-3 pt-1 pb-3 border-b border-border sticky top-0 bg-background z-10">
-            <button type="button" class="size-9 grid place-items-center rounded-md hover:bg-card text-muted-foreground"
+            <button type="button" aria-label="Voltar" class="size-9 grid place-items-center rounded-md hover:bg-card text-muted-foreground"
               @click="goBack">
-              <ArrowLeft :size="16" />
+              <ArrowLeft :size="16" aria-hidden="true" />
             </button>
-            <h3 class="text-[13px] font-semibold">Marcar hábito de hoje</h3>
+            <h3 class="text-[13px] font-semibold">Hábitos de hoje</h3>
           </header>
-          <div class="px-5 py-2">
-            <p v-if="todayActiveHabits.length === 0" class="text-[13px] text-muted-foreground py-6 text-center">
-              Nenhum hábito ativo encontrado.
+          <ul v-if="habitsToday.length" class="divide-y divide-border">
+            <li v-for="habit in habitsToday" :key="habit.id" class="flex items-center gap-3 px-5 py-3">
+              <DashboardTick
+                :done="habit.done_today"
+                :label="`${habit.done_today ? 'Desmarcar' : 'Marcar'} ${habit.name}`"
+                @toggle="setDay(habit.id, userToday(), !habit.done_today)"
+              />
+              <span class="min-w-0 flex-1 truncate text-[14px] font-medium"
+                :class="habit.done_today ? 'text-muted-foreground' : 'text-foreground'">{{ habit.name }}</span>
+            </li>
+          </ul>
+          <div v-else class="px-5 py-8 text-center">
+            <p class="text-[13px] text-muted-foreground">
+              {{ habitStore.loading ? 'Carregando…' : 'Nenhum hábito para hoje.' }}
             </p>
-            <ul v-else class="divide-y divide-border">
-              <li v-for="habit in todayActiveHabits" :key="habit.id">
-                <label
-                  class="flex items-center gap-3 py-3 min-h-[56px]"
-                  :class="isCompletedToday(habit) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
-                >
-                  <div class="size-5 rounded border-2 flex items-center justify-center shrink-0 transition-all" :class="selectedHabits.has(habit.id)
-                    ? 'bg-primary border-primary'
-                    : 'border-border'" @click="toggleHabit(habit.id)">
-                    <Check v-if="selectedHabits.has(habit.id)" :size="12" class="text-primary-foreground" />
-                  </div>
-                  <span class="flex items-center justify-center w-7 h-7 rounded-md shrink-0 bg-muted"
-                    :style="{ color: habit.color ?? 'hsl(var(--muted-foreground))' }">
-                    <component :is="habit.icon && findIcon(habit.icon) ? findIcon(habit.icon)!.component : null"
-                      v-if="habit.icon && findIcon(habit.icon)" :size="14" />
-                  </span>
-                  <span class="text-[13px] flex-1">{{ habit.name }}</span>
-                  <span v-if="isCompletedToday(habit)" class="text-[10px] text-success">✓ hoje</span>
-                </label>
-              </li>
-            </ul>
+            <RouterLink :to="{ name: ROUTES.HABITS }" class="mt-2 inline-block text-[12px] font-medium text-primary" @click="close">
+              Ver hábitos
+            </RouterLink>
           </div>
-          <div class="sticky bottom-0 bg-background border-t border-border px-4 py-3">
-            <button type="submit"
-              class="w-full h-12 rounded-lg font-semibold text-[13px] bg-primary text-primary-foreground flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
-              :disabled="submitting">
-              <Loader2 v-if="submitting" :size="14" class="animate-spin" />
-              Confirmar
-            </button>
-          </div>
-        </form>
+        </div>
       </template>
 
       <!-- ── Shopping Item Form ── -->

@@ -86,9 +86,10 @@ src/
 ├── components/
 │   ├── ui/                 shadcn-vue (npx shadcn-vue@latest add <name>)
 │   └── shared/             AppSidebar, CommandPalette, QuickAddDialog, PageHeader, AppPageContainer,
-│                           AppBreadcrumbs, SectionHeader, EmptyState, LoadingState, ConfirmDialog, pickers…
+│                           AppBreadcrumbs, SectionHeader, EmptyState, LoadingState, ConfirmDialog, ChoiceSheet,
+│                           FieldsCard, InlineText, pickers…
 ├── composables/            useToast, useDebounce, usePagination, useKeyboardShortcut, usePwaUpdate,
-│                           useTransactionFormLauncher
+│                           useTransactionFormLauncher, useUserToday
 ├── constants/              routes.ts (ROUTES), api.ts (API_ENDPOINTS), modules.ts (ícone + cor por módulo)
 ├── features/<módulo>/      components/, composables/, types/, utils/, views/ — código de cada módulo
 │                           (auth, bookmarks, calendar, dashboard, finance, habits, notes, prices,
@@ -101,7 +102,7 @@ src/
 ├── services/api/           client.ts (axios + Bearer + 401 + unwrap) e um arquivo por domínio
 ├── stores/                 Pinia por domínio (finance, tasks, habits, calendar, notes, bookmarks, prices…)
 ├── types/                  Interfaces espelhando o backend
-└── utils/                  date.ts, currency.ts (formatCurrency BRL), color.ts
+└── utils/                  date.ts, currency.ts (formatCurrency BRL), color.ts, apiError.ts (firstApiError)
 ```
 
 ### Módulo Finanças (principal)
@@ -175,6 +176,23 @@ escolhido, `CalendarMonthCompact`) no celular.
   subtarefas que a conclusão fechou (`reopenTask(id, subtaskIds)`).
 - Excluir tarefa que se repete pergunta "Só esta" ou "Toda a rotina". A regra de repetição vale para a rotina inteira.
 - Só **listas** agrupam tarefas (`TaskListsPanel`). Labels e tags existem na API, mas não aparecem na interface.
+
+### Hábitos (`/habits`)
+
+`pages/habits/HabitsPage.vue` + `features/habits/`. Módulo oculto por padrão (o usuário liga em Configurações).
+`/habits?habit=<id>` abre o hábito (usado pela Hoje).
+
+- Sequência, percentual, "é para hoje" e andamento da semana vêm prontos da API (`current_streak` + `streak_unit`,
+  `due_today`, `period_done`/`period_target`). A tela não recalcula: depois de marcar, usa o hábito que volta na resposta.
+- `schedule` (não `frequency`) diz como ler a regra: todo dia, dias fixos, N vezes por semana ou por mês. A regra é salva
+  inteira (`toHabitPayload`), para não sobrar dia da semana de uma regra antiga.
+- Marcar um dia é sempre `store.setDay(id, data, feito)` (na tela, `useHabitDay`): mudanças no mesmo hábito vão uma de cada
+  vez e só a última resposta troca o que está na tela.
+- "Hoje" é o do fuso do perfil (`useUserToday`), e a tela busca tudo de novo ao voltar para o app: o dia pode ter virado.
+- `HabitItem` mostra os últimos 7 dias; `HabitMonthCalendar` marca os mais antigos (até 2 anos, `GET heatmap`). Antes de
+  `start_date` não dá para marcar: mude "Começou em".
+- `HabitFieldsCard` é o mesmo cartão em `HabitCreateSheet` e em `HabitDetailSheet` (lá com `autosave`). `category` existe na
+  API, mas não aparece na interface.
 
 ## Path Aliases
 

@@ -59,7 +59,7 @@ const bottomNavRight: BottomTab[] = [
   { icon: Wallet, label: 'Finanças', route: ROUTES.FINANCE },
 ]
 
-/** Aba ativa: a rota atual pertence ao módulo da aba (finance-*, habit-detail…) */
+/** Aba ativa: a rota atual pertence ao módulo da aba (finance-*, prices-*…) */
 function isNavActive(routeName: string) {
   const current = String(route.name ?? '')
   return current === routeName || moduleForRoute(current)?.root === routeName

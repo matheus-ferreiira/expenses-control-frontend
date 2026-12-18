@@ -42,7 +42,6 @@ const LEAF_LABELS: Record<string, string> = {
   [ROUTES.PURCHASES]: 'Compras',
   [ROUTES.TASKS]: 'Tarefas',
   [ROUTES.HABITS]: 'Hábitos',
-  [ROUTES.HABIT_DETAIL]: 'Detalhe',
   [ROUTES.CALENDAR]: 'Agenda',
 }
 

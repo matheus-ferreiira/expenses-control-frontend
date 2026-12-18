@@ -10,13 +10,6 @@ export type HabitSchedule = 'daily' | 'weekdays' | 'weekly' | 'monthly'
 /** A streak counts days, weeks or months met, depending on the schedule. */
 export type HabitStreakUnit = 'day' | 'week' | 'month'
 
-export const HABIT_FREQUENCY_LABELS: Record<HabitFrequency, string> = {
-  daily: 'Todo dia',
-  custom: 'Dias fixos',
-  weekly: 'Por semana',
-  monthly: 'Por mês',
-}
-
 export interface HabitLog {
   id: string
   habit_id?: string
@@ -25,18 +18,26 @@ export interface HabitLog {
   created_at: string
 }
 
-export interface Habit {
+/** What HabitFieldsCard edits; a Habit already has this shape. */
+export interface HabitFields {
+  schedule: HabitSchedule
+  /** 0 = Sunday … 6 = Saturday, for `weekdays` */
+  target_days: number[]
+  /** Times per week or month */
+  target_frequency: number
+  start_date: string | null
+  color: string | null
+  icon: string | null
+}
+
+export interface Habit extends HabitFields {
   id: string
   user_id: string
   name: string
+  /** Kept by the API, not shown in the interface */
   category: string | null
   description: string | null
   frequency: HabitFrequency
-  target_frequency: number
-  target_days: number[]
-  schedule: HabitSchedule
-  color: string | null
-  icon: string | null
   is_active: boolean
   is_archived: boolean
   current_streak: number
@@ -46,32 +47,15 @@ export interface Habit {
   completion_rate_30d: number
   /** Logged today, in the user's timezone. */
   done_today: boolean
-  /** Due today by its schedule (or already done today). */
+  /** Due today by its schedule (or, for N-times habits, already done today). */
   due_today: boolean
   /** Progress in the current period (day, week or month). */
   period_done: number
   period_target: number
   /** Last 90 days, newest first. */
   logs: HabitLog[]
-  start_date: string | null
   created_at: string
   updated_at: string
-}
-
-export interface HabitStats {
-  current_streak: number
-  longest_streak: number
-  streak_unit: HabitStreakUnit
-  schedule: HabitSchedule
-  completion_rate_30d: number
-  completion_rate_7d: number
-  completed_today: boolean
-  due_today: boolean
-  period_done: number
-  period_target: number
-  completed_this_week: number
-  completed_this_month: number
-  total_completed: number
 }
 
 export interface HabitHeatmapEntry {
@@ -81,18 +65,14 @@ export interface HabitHeatmapEntry {
 
 export interface CreateHabitPayload {
   name: string
-  category?: string | null
-  description?: string
-  frequency_type: HabitFrequency
+  description?: string | null
+  frequency_type?: HabitFrequency
   target_frequency?: number
   target_days?: number[]
-  color?: string
-  icon?: string
+  color?: string | null
+  icon?: string | null
+  start_date?: string
 }
 
+/** Only what is sent changes; null clears the field. */
 export type UpdateHabitPayload = Partial<CreateHabitPayload>
-
-export interface LogHabitPayload {
-  date?: string
-  notes?: string
-}

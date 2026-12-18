@@ -35,7 +35,9 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Cabeçalho de página | `src/components/shared/PageHeader.vue` (`compact-mobile`) |
 | Cabeçalho de card de lista (título, contador, "Ver") | `src/features/dashboard/components/DashboardCardHeader.vue` |
 | Marcar como feito (bolinha de tarefa, subtarefa ou hábito) | `src/features/dashboard/components/DashboardTick.vue` |
-| Campos que abrem no lugar (criar e editar) | `src/features/tasks/components/TaskFieldsCard.vue` |
+| Marcar dias (últimos 7 dias, calendário do mês) | `src/features/habits/components/HabitDay.vue` |
+| Campos que abrem no lugar (criar e editar) | `src/components/shared/FieldsCard.vue` (exemplos: `TaskFieldsCard`, `HabitFieldsCard`) |
+| Título e anotações editados no lugar | `src/components/shared/InlineText.vue` |
 | Escolha única em sheet ("Só este" ou "todos") | `src/components/shared/ChoiceSheet.vue` |
 | Container de página | `src/components/shared/AppPageContainer.vue` |
 | Bottom sheet de detalhe | `src/features/finance/components/BalanceDetailSheet.vue`, `TransactionDetailSheet.vue` |
@@ -277,6 +279,7 @@ Alvos de toque de navegação têm no mínimo 44px (`min-h-[44px] min-w-[44px]`)
 - Cabeçalho de grupo (dia): `px-4 pt-3 pb-1`, rótulo em caixa alta 11px à esquerda, total `text-[12px] tabular-nums text-muted-foreground` alinhado com os valores à direita.
 - Bloco recolhível (ex.: "Agendadas (n)"): botão em largura total com `ChevronRight` que gira (`rotate-90`), ícone de status e totais à direita.
 - Marcar como feito: `DashboardTick` no começo da linha (bolinha de 18px num botão de 32px; feito = `bg-primary` com check, título riscado em `text-muted-foreground`). Ação secundária em texto no fim da linha ("Amanhã"): `h-8 px-3 rounded-lg bg-muted text-[12px] font-medium`.
+- Dias em sequência (`HabitDay.vue`): círculo de 32px num botão de 40px. Feito = `bg-primary` com texto preto; era para fazer = `bg-muted`; dia livre = sem fundo; fora do alcance = `opacity-40`. Hoje, se ainda falta, tem contorno `ring-2 ring-primary`.
 - Indicador de pendente: dot `w-2 h-2 rounded-full bg-warning`. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
 - Ver mais / Ver todas: botão em largura total `py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50`.
 - Lista dentro de card com padding (`p-4`): use margem negativa para encostar nas bordas (`-mx-4 -mb-4 border-t border-border`).
@@ -323,10 +326,13 @@ diz o efeito com a data, `ChevronRight`) e "Cancelar" em texto. Tocar na opção
 confirmar. Ao excluir, os ícones ficam em `destructive`. Use `ChoiceSheet.vue` (exemplos: `EventScopeSheet`, excluir em
 `TaskDetailSheet`).
 
-**Item com muitos campos opcionais** (`TaskFieldsCard.vue`): um card com uma linha por campo (ícone, nome, valor à
+**Item com muitos campos opcionais** (`FieldsCard.vue`): um card com uma linha por campo (ícone, nome, valor à
 direita, `ChevronDown`); tocar abre o editor ali mesmo, um por vez. Sem valor, o texto diz o que falta ("Sem data") em
 `text-muted-foreground`. Use o mesmo card para criar e para o detalhe. No detalhe, a escolha de um toque já salva e fecha
 a linha; o que precisa de mais de um toque (horário, repetição) tem botão "Salvar".
+
+**Título e anotações no detalhe** (`InlineText.vue`): o texto vira campo ao toque, salva ao sair e Esc desiste. Sem
+anotações, o texto é "Adicionar anotações".
 
 Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-muted text-foreground`, ação `bg-primary text-primary-foreground` — **sempre verde, qualquer que seja o tipo** (nunca vermelho para despesa: o vermelho é de excluir). Desabilitado com `opacity-40` até o formulário estar válido.
 
@@ -386,7 +392,12 @@ escolhido ficam num card abaixo; no desktop, Semana e Mês ocupam a altura da te
 abas → grupos por prazo, um card por grupo. No desktop, o card Listas fica sob o resumo. A linha segue a da Hoje: bolinha,
 título, urgência e lista, e quando à direita (vermelho só se atrasada).
 
-Os outros módulos (Hábitos, Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
+**Hábitos** (`HabitsPage.vue`) no padrão desde 2026-12-17. No celular: "Novo hábito" → resumo do dia → Hoje → Outros dias →
+Arquivados (recolhido). Cada linha traz nome, frequência, sequência (chama na cor do módulo) e os últimos 7 dias para marcar,
+com hoje à direita; num card largo tudo fica numa linha só (`@container`, `@xl:`). O detalhe segue o de Tarefas, com o mês
+do hábito no meio.
+
+Os outros módulos (Notas, Bookmarks, Preços, Compras) ainda não foram revisados; seus formulários mantêm os botões de 52px até a revisão de cada módulo.
 
 Atualize esta tabela no commit que trouxer uma tela para o padrão.
 

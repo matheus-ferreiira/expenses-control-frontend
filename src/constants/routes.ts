@@ -11,7 +11,6 @@ export const ROUTES = {
   TASK_DETAIL: 'task-detail',
 
   HABITS: 'habits',
-  HABIT_DETAIL: 'habit-detail',
 
   FINANCE: 'finance',
   FINANCE_TRANSACTIONS: 'finance-transactions',

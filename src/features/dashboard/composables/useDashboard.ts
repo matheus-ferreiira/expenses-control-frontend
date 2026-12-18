@@ -95,7 +95,7 @@ export function useDashboard() {
     if (!today) return
     await withBusy(
       habit.id,
-      () => (habit.done_today ? habitsApi.unlog(habit.id, today) : habitsApi.log(habit.id, { date: today })),
+      () => (habit.done_today ? habitsApi.unlog(habit.id, today) : habitsApi.log(habit.id, today)),
       'Não deu para marcar o hábito',
     )
   }
