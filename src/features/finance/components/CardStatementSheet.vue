@@ -294,6 +294,7 @@ async function submitPayment() {
                   v-for="t in group.transactions"
                   :key="t.id"
                   :transaction="t"
+                  in-statement
                   @select="emit('selectTransaction', $event)"
                 />
               </ul>

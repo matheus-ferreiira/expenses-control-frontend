@@ -29,7 +29,7 @@ Quando a Visão Geral mudar, atualize este arquivo no mesmo commit.
 | Card de lista com ações rápidas | `src/features/finance/components/PendingThisWeekCard.vue` |
 | Card de resumo com caixa interna e barra | `src/features/finance/components/CreditCardCard.vue` (modo `compact`) |
 | Lista compacta com barra e "Ver todas" | `src/features/finance/components/CategoryBreakdownList.vue` (`boxed compact selectable`) |
-| Lista agrupada por dia, blocos recolhíveis | `src/features/finance/components/TransactionList.vue` + `TransactionCard.vue` |
+| Lista agrupada por dia, bloco "A confirmar", linha com situação | `src/features/finance/components/TransactionList.vue` + `TransactionCard.vue` |
 | Navegação de mês (toda tela com mês usa este, nunca setas feitas à mão; `label` e `unit="week"` para semana) | `src/features/finance/components/MonthNavigator.vue` |
 | Sub-navegação do módulo (mobile) | `src/features/finance/components/FinanceSubNav.vue` |
 | Cabeçalho de página | `src/components/shared/PageHeader.vue` (`compact-mobile`) |
@@ -86,10 +86,11 @@ Paleta escura (zinc frio) definida em `tokens.css`:
 |---|---|
 | Receita, entrada, "a receber" | `text-success` (com `+`) |
 | Despesa no card do mês e em "a pagar" | `text-destructive` (com `−`) |
-| Despesa na lista de transações | cor normal do texto; vermelho só quando **vencida** |
+| Na lista de transações | saída `text-destructive` com `−`, entrada `text-success` com `+`, transferência `text-muted-foreground` sem sinal; atraso aparece na linha de situação, não no valor |
 | Saldo / sobra | `text-success` (ou `text-foreground`) se ≥ 0, `text-destructive` se < 0 |
 | Dinheiro guardado (caixinhas, metas) | `text-primary` + ícone `PiggyBank` |
-| Neutro (fatura aberta, limite, totais de dia) | `text-foreground` ou `text-muted-foreground` |
+| Totais do dia na lista | `+entradas` em `text-success` e `−saídas` em `text-destructive`, separados (transferência fora) |
+| Neutro (fatura aberta, limite) | `text-foreground` ou `text-muted-foreground` |
 
 ### Transparência
 
@@ -153,7 +154,7 @@ Ordem dos cards da Visão Geral (mobile e coluna esquerda no desktop):
 5. **Cartões** em versão compacta (só mês atual): fatura a pagar, fatura aberta e limite livre.
 6. **Categorias**: toggle Despesas/Receitas, top 5 com "Ver todas".
 7. Alerta de categoria acima da meta (quando houver).
-8. **Transações** (coluna direita no desktop): busca, toggle Todas/Receitas/Despesas, "Filtros", bloco "Agendadas" recolhido, lista por dia.
+8. **Transações** (coluna direita no desktop): busca, toggle Todas/Saídas/Entradas/A confirmar, "Filtros" (Transferências, Fixas, conta, categoria; só ícone no celular), bloco "A confirmar" aberto no topo, lista por dia.
 
 Ao criar uma tela nova, siga a mesma lógica: cards de resumo em cima/à esquerda, lista principal embaixo/à direita.
 Quando no celular a lista principal precisa vir **entre** os cards de resumo (Hoje: agora → o dia → dinheiro), use três
@@ -248,7 +249,7 @@ Tom `text-success` (ok), `text-warning` (atenção) ou `text-destructive` (probl
 </div>
 ```
 
-Para 2–3 opções exclusivas que mudam o conteúdo do card (Despesas/Receitas, Todas/Receitas/Despesas).
+Para 2–4 opções exclusivas que mudam o conteúdo do card (Despesas/Receitas, Todas/Saídas/Entradas/A confirmar).
 
 ### Pílulas
 
@@ -277,18 +278,21 @@ Alvos de toque de navegação têm no mínimo 44px (`min-h-[44px] min-w-[44px]`)
 - Card de lista: `bg-card rounded-lg overflow-hidden`; cabeçalho `px-4 py-3 border-b border-border`; faixa de filtros `px-3 py-2 border-b border-border`.
 - Linhas: `divide-y divide-border`, cada linha `px-4 py-2.5`, `flex items-center gap-3`.
 - Ícone da linha: `size-8 rounded-lg` com fundo na cor da categoria + alfa e ícone na cor cheia (`:size="15"`). Em lista compacta: `size-6 rounded-md`, ícone 12.
-- Cabeçalho de grupo (dia): `px-4 pt-3 pb-1`, rótulo em caixa alta 11px à esquerda, total `text-[12px] tabular-nums text-muted-foreground` alinhado com os valores à direita.
-- Bloco recolhível (ex.: "Agendadas (n)"): botão em largura total com `ChevronRight` que gira (`rotate-90`), ícone de status e totais à direita.
+- Cabeçalho de grupo (dia): `px-4 pt-3 pb-1`, rótulo em caixa alta 11px à esquerda (com dia da semana), totais `text-[12px] tabular-nums` alinhados com os valores à direita.
+- Bloco recolhível: botão em largura total com `ChevronRight` que gira (`rotate-90`), ícone de status e totais à direita.
+- Bloco do que falta acontecer ("A confirmar (n)" na lista de transações): **aberto**, no topo, título em caixa alta 11px `text-warning`, totais `+` verde e `−` vermelho à direita, os 3 mais próximos e "Ver todas (n)" para o resto.
+- Linha de transação (`TransactionCard`): ícone `size-9` · descrição (parcela em badge) e subtítulo `origem · categoria · Fixa` (origem com ícone: "Conta Nubank", "Cartão Nubank", "Caixa → Nubank") · à direita o valor colorido e embaixo a **situação** (`text-[11px]` com ícone 11): "Pago"/"Recebido"/"Transferência" em `text-muted-foreground`; "A pagar · 30/12"/"A receber · hoje" em `text-warning`; "Atrasada · 2 dias" em `text-destructive`; compra no cartão "Fatura de jan" em `text-info` (nunca "Pago": ela se paga com a fatura). Dentro da fatura a situação some (só "Prevista").
+- Pendente que se paga sozinho (fora do cartão): botão redondo `size-11 rounded-full bg-muted text-primary` com `Check` no fim da linha, rótulo acessível "Paguei: …"/"Recebi: …"; abre o `ConfirmTransactionSheet`.
 - Marcar como feito: `DashboardTick` no começo da linha (bolinha de 18px num botão de 32px; feito = `bg-primary` com check, título riscado em `text-muted-foreground`). Ação secundária em texto no fim da linha ("Amanhã"): `h-8 px-3 rounded-lg bg-muted text-[12px] font-medium`.
 - Dias em sequência (`HabitDay.vue`): círculo de 32px num botão de 40px. Feito = `bg-primary` com texto preto; era para fazer = `bg-muted`; dia livre = sem fundo; fora do alcance = `opacity-40`. Hoje, se ainda falta, tem contorno `ring-2 ring-primary`.
-- Indicador de pendente: dot `w-2 h-2 rounded-full bg-warning`. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
+- Pendente se diz em texto ("A pagar · 30/12", em `text-warning`), não só por cor ou dot. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
 - Ver mais / Ver todas: botão em largura total `py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50`.
 - Lista dentro de card com padding (`p-4`): use margem negativa para encostar nas bordas (`-mx-4 -mb-4 border-t border-border`).
 - Grupo de itens com subtotal (ex.: Disponível / Guardado em Contas): um card por grupo, cabeçalho **dentro** do card (`px-4 py-3 border-b border-border`, rótulo em caixa alta à esquerda, subtotal `text-[12px] tabular-nums text-muted-foreground` à direita).
 - Linha editável: a linha inteira abre a edição; ações destrutivas (excluir, arquivar) ficam num menu `⋯` (`size-10`, `MoreHorizontal :size="15"`) no fim da linha, nunca como botões sempre à mostra.
 - Adicionar item a uma lista: última linha do card, `py-2.5 text-[12px] font-medium text-primary` com `Plus :size="14"`. Nunca botão com borda tracejada.
 - Valor secundário de um item vai num subtítulo que diz o que é ("Meta de R$ 300,00 por mês"), não solto ao lado do nome.
-- Itens inativos/arquivados: bloco recolhível no fim (como "Agendadas"), com texto e ícone em `text-muted-foreground`. Nunca deixar a linha semitransparente.
+- Itens inativos/arquivados: bloco recolhível no fim, com texto e ícone em `text-muted-foreground`. Nunca deixar a linha semitransparente.
 
 ### Bottom sheet
 

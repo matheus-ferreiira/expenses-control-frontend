@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Skeleton } from '@ui/skeleton'
-import { Search, Inbox, Plus, Loader2, ChevronDown, ChevronRight, AlertCircle, CalendarClock } from 'lucide-vue-next'
+import { Search, Inbox, Plus, Loader2, ChevronDown, AlertCircle } from 'lucide-vue-next'
 import type { Transaction } from '@/types/finance'
 import { formatCurrency } from '@/utils/currency'
 import { groupTransactionsByDate } from '../utils/financeHelpers'
@@ -30,14 +30,18 @@ const props = defineProps<{
   /** Error message to display instead of the transaction list. */
   error?: string | null
   /**
-   * Scheduled (pending) items go to a collapsed "Agendadas" block on top; the list below shows
-   * only what already happened.
+   * Pending items go to an open "A confirmar" block on top (nearest first, each with "Paguei/Recebi");
+   * the list below shows only what already happened.
    */
   splitScheduled?: boolean
   /** Show only this many of the latest items, with "Ver mais". */
   limit?: number
-  /** A narrowing filter (search, account, category, day, status) is on: list everything, unsplit. */
+  /** A narrowing filter (search, account, category, day, type) is on: list everything, unsplit. */
   showAll?: boolean
+  /** The "A confirmar" filter: the block lists every pending item, with nothing below it. */
+  onlyPending?: boolean
+  /** "YYYY-MM-DD" in the user's timezone, for "A pagar · hoje" and "Atrasada" (defaults to the profile's today) */
+  today?: string
 }>()
 
 const emit = defineEmits<{
@@ -59,9 +63,16 @@ const split = computed(() => props.splitScheduled && !props.showAll)
 const scheduled = computed(() => (split.value ? props.transactions.filter((t) => t.status === 'pending') : []))
 const happened = computed(() => (split.value ? props.transactions.filter((t) => t.status !== 'pending') : props.transactions))
 
-// Scheduled items read nearest first; what happened reads latest first
-const scheduledGroups = computed(() => groupTransactionsByDate(scheduled.value).reverse())
-const scheduledOpen = ref(false)
+// Pending items read nearest first (overdue on top); what happened reads latest first
+const SCHEDULED_PREVIEW = 3
+const scheduledSorted = computed(() =>
+  [...scheduled.value].sort((a, b) => a.transaction_date.localeCompare(b.transaction_date)),
+)
+const scheduledExpanded = ref(false)
+const scheduledVisible = computed(() =>
+  props.onlyPending || scheduledExpanded.value ? scheduledSorted.value : scheduledSorted.value.slice(0, SCHEDULED_PREVIEW),
+)
+const scheduledHidden = computed(() => scheduledSorted.value.length - scheduledVisible.value.length)
 const scheduledIn = computed(() => scheduled.value.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0))
 const scheduledOut = computed(() => scheduled.value.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0))
 
@@ -79,11 +90,6 @@ const isTruncated = computed(() =>
   !limited.value && props.totalCount != null && props.totalCount > props.transactions.length,
 )
 
-function groupTotal(group: { income: number; expenses: number }): string | null {
-  if (group.income === 0 && group.expenses === 0) return null
-  const net = group.income - group.expenses
-  return `${net >= 0 ? '+' : '−'}${formatCurrency(Math.abs(net))}`
-}
 </script>
 
 <template>
@@ -156,54 +162,53 @@ function groupTotal(group: { income: number; expenses: number }): string | null 
 
   <!-- Grouped list -->
   <div v-else :class="nested ? '' : 'rounded-md overflow-clip'">
-    <!-- Agendadas: collapsed block on top, nearest first -->
-    <div v-if="scheduled.length" class="border-b border-border">
-      <button
-        type="button"
-        class="w-full flex items-center gap-2 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
-        :aria-expanded="scheduledOpen"
-        @click="scheduledOpen = !scheduledOpen"
-      >
-        <ChevronRight :size="14" class="text-muted-foreground shrink-0 transition-transform" :class="scheduledOpen ? 'rotate-90' : ''" />
-        <CalendarClock :size="14" class="text-warning shrink-0" />
-        <span class="text-[13px] font-medium text-foreground">Agendadas ({{ scheduled.length }})</span>
-        <span class="ml-auto text-[12px] tabular-nums whitespace-nowrap">
+    <!-- A confirmar: open on top, nearest first, each row with "Paguei / Recebi" -->
+    <section v-if="scheduled.length" class="border-b border-border" aria-labelledby="tx-to-confirm">
+      <div class="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5">
+        <h3 id="tx-to-confirm" class="text-[11px] font-semibold uppercase tracking-widest text-warning">
+          A confirmar ({{ scheduled.length }})
+        </h3>
+        <span class="flex gap-2 text-[12px] tabular-nums whitespace-nowrap">
           <span v-if="scheduledIn > 0" class="text-success">+{{ formatCurrency(scheduledIn) }}</span>
-          <span v-if="scheduledIn > 0 && scheduledOut > 0" class="text-muted-foreground"> · </span>
-          <span v-if="scheduledOut > 0" class="text-muted-foreground">−{{ formatCurrency(scheduledOut) }}</span>
+          <span v-if="scheduledOut > 0" class="text-destructive">−{{ formatCurrency(scheduledOut) }}</span>
         </span>
-      </button>
-      <div v-if="scheduledOpen" class="pb-1">
-        <template v-for="group in scheduledGroups" :key="'s' + group.date">
-          <div class="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{{ group.label }}</div>
-          <ul class="divide-y divide-border">
-            <TransactionCard
-              v-for="t in group.transactions"
-              :key="t.id"
-              :transaction="t"
-              :highlighted="t.id === highlightedId"
-              @select="emit('select', $event)"
-              @confirm="emit('confirm', $event)"
-              @quick-delete="emit('quickDelete', $event)"
-              @quick-duplicate="emit('quickDuplicate', $event)"
-            />
-          </ul>
-        </template>
       </div>
-    </div>
+      <ul class="divide-y divide-border border-t border-border">
+        <TransactionCard
+          v-for="t in scheduledVisible"
+          :key="t.id"
+          :transaction="t"
+          :today="today"
+          :highlighted="t.id === highlightedId"
+          @select="emit('select', $event)"
+          @confirm="emit('confirm', $event)"
+          @quick-delete="emit('quickDelete', $event)"
+          @quick-duplicate="emit('quickDuplicate', $event)"
+        />
+      </ul>
+      <button
+        v-if="scheduledHidden > 0"
+        type="button"
+        class="w-full border-t border-border py-3 text-[13px] font-medium text-primary hover:bg-muted/40 transition-colors"
+        @click="scheduledExpanded = true"
+      >
+        Ver todas ({{ scheduled.length }})
+      </button>
+    </section>
 
-    <p v-if="split && !groups.length" class="px-4 py-6 text-center text-[12px] text-muted-foreground">
-      Nada lançado ainda neste mês, só agendadas.
+    <p v-if="split && !groups.length && !onlyPending" class="px-4 py-6 text-center text-[12px] text-muted-foreground">
+      Nada lançado ainda neste mês, só o que está para confirmar.
     </p>
 
     <template v-for="group in groups" :key="group.date">
-      <!-- Date header: same side margins as the rows, total aligned with the amounts -->
-      <div class="flex justify-between items-center px-4 pt-3 pb-1">
+      <!-- Date header: what came in (green) and went out (red) that day, aligned with the amounts -->
+      <div class="flex justify-between items-center gap-2 px-4 pt-3 pb-1">
         <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
           {{ group.label }}
         </span>
-        <span v-if="groupTotal(group)" class="text-[12px] tabular-nums text-muted-foreground">
-          {{ groupTotal(group) }}
+        <span class="flex gap-2 text-[12px] tabular-nums whitespace-nowrap">
+          <span v-if="group.income > 0" class="text-success">+{{ formatCurrency(group.income) }}</span>
+          <span v-if="group.expenses > 0" class="text-destructive">−{{ formatCurrency(group.expenses) }}</span>
         </span>
       </div>
 
@@ -213,6 +218,7 @@ function groupTotal(group: { income: number; expenses: number }): string | null 
           v-for="t in group.transactions"
           :key="t.id"
           :transaction="t"
+          :today="today"
           :highlighted="t.id === highlightedId"
           @select="emit('select', $event)"
           @confirm="emit('confirm', $event)"

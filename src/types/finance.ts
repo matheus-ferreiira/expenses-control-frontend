@@ -135,6 +135,8 @@ export interface Transaction {
   card_id: string | null
   /** "YYYY-MM" — fatura quitada por esta transação (só em pagamentos de fatura) */
   statement_month: string | null
+  /** Compra no cartão: fatura em que ela cai ("YYYY-MM", pelo mês de vencimento), calculada no backend */
+  card_cycle?: string | null
   category_id: string | null
   goal_id: string | null
   type: TransactionType

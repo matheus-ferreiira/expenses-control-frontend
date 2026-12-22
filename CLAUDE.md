@@ -128,7 +128,11 @@ Conceitos usados nas telas:
   e do saldo previsto, e aparecem à parte como "Guardado" (`store.availableBalance` / `store.reserveBalance`).
 - **Modo do mês** (`past` / `current` / `future`): muda rótulos, cards visíveis e cálculos da Visão Geral.
 - **Pendente × confirmado:** previsões (`status: pending`) são confirmadas com valor e data reais
-  ("Paguei / Recebi", `ConfirmTransactionSheet`).
+  ("Paguei / Recebi", `ConfirmTransactionSheet`). Na lista, ficam no bloco "A confirmar" (aberto, no topo,
+  com o botão ✓ na linha) e cada linha diz a situação: "Pago", "Recebido", "A pagar · 30/12", "Atrasada · 2 dias".
+  Saída em vermelho com `−`, entrada em verde com `+`, transferência em cinza.
+- **Compra no cartão** não é "paga" sozinha: a linha mostra a fatura em que cai ("Fatura de jan", campo
+  `card_cycle` da API, mês de vencimento) e não tem ✓. Dentro da fatura (`CardStatementSheet`, `in-statement`) isso some.
 - **Cartões:** fatura a pagar, fatura aberta e limite livre vêm de `GET /finance/cards/{id}/overview`.
 - **Saldo no fim do mês:** `GET /finance/balance/historical` (saldo + previstos − faturas que vencem até lá).
 - **Bancos conectados:** cópia do que o banco informa via Pluggy/MeuPluggy (`services/api/bankConnections.ts`,

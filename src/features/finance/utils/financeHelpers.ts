@@ -109,6 +109,7 @@ export function groupTransactionsByDate(
       const d = new Date(`${date}T12:00:00`)
       const year = d.getFullYear()
       label = d.toLocaleDateString('pt-BR', {
+        weekday: 'short',
         day: 'numeric',
         month: 'short',
         ...(year !== currentYear ? { year: 'numeric' } : {}),
@@ -199,6 +200,12 @@ export function statementStatusInfo(
 /** "14 set – 13 out" */
 export function statementPeriodLabel(s: Pick<CardStatementInfo, 'start_on' | 'closing_on'>): string {
   return `${formatDayMonth(s.start_on)} – ${formatDayMonth(s.closing_on)}`
+}
+
+/** "2027-01" → "jan": the month a card bill is named after (its due month) */
+export function billMonthName(cycle: string): string {
+  const m = Number(cycle.split('-')[1])
+  return MON_ABBR[(m || 1) - 1]!
 }
 
 /** "out/2026" for a cycle "2026-10" (the due month). */

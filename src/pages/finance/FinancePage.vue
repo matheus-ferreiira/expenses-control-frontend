@@ -316,11 +316,11 @@ const activeChip = ref<ChipId>('all')
 
 const CHIPS: { id: ChipId; label: string }[] = [
   { id: 'all', label: 'Todas' },
-  { id: 'income', label: 'Receitas' },
-  { id: 'expense', label: 'Despesas' },
+  { id: 'expense', label: 'Saídas' },
+  { id: 'income', label: 'Entradas' },
+  { id: 'pending', label: 'A confirmar' },
   { id: 'transfer', label: 'Transferências' },
   { id: 'fix', label: 'Fixas' },
-  { id: 'pending', label: 'Pendentes' },
 ]
 
 function setChip(chip: ChipId) {
@@ -394,9 +394,10 @@ const displayedTransactions = computed(() =>
     : store.transactions,
 )
 
-// The three main types sit inline; transfers, fixed and pending go to the "Filtros" sheet
-const MAIN_CHIPS = CHIPS.filter((c) => ['all', 'income', 'expense'].includes(c.id))
-const EXTRA_CHIPS = CHIPS.filter((c) => !['all', 'income', 'expense'].includes(c.id))
+// Todas · Saídas · Entradas · A confirmar sit inline; transfers and fixed go to the "Filtros" sheet
+const MAIN_CHIP_IDS: ChipId[] = ['all', 'expense', 'income', 'pending']
+const MAIN_CHIPS = CHIPS.filter((c) => MAIN_CHIP_IDS.includes(c.id))
+const EXTRA_CHIPS = CHIPS.filter((c) => !MAIN_CHIP_IDS.includes(c.id))
 const filtersOpen = ref(false)
 const extraChipActive = computed(() => EXTRA_CHIPS.some((c) => c.id === activeChip.value))
 
@@ -816,7 +817,7 @@ onMounted(async () => {
             </template>
           </div>
 
-          <!-- Filters: the three main types inline, everything else in the "Filtros" sheet -->
+          <!-- Filters: Todas · Saídas · Entradas · A confirmar inline, everything else in the "Filtros" sheet -->
           <div class="flex items-center gap-2 px-3 py-2 border-b border-border">
             <div class="flex flex-1 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Tipo de transação">
               <button
@@ -824,7 +825,7 @@ onMounted(async () => {
                 :key="f.id"
                 type="button"
                 :aria-pressed="activeChip === f.id"
-                class="flex-1 h-7 rounded-md text-[12px] font-medium transition-colors"
+                class="flex-auto h-7 px-1.5 rounded-md text-[12px] font-medium whitespace-nowrap transition-colors"
                 :class="activeChip === f.id ? 'bg-primary/15 text-primary font-semibold' : 'text-muted-foreground hover:text-foreground'"
                 @click="setChip(f.id)"
               >
@@ -837,8 +838,9 @@ onMounted(async () => {
               :class="extraFilterCount ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground hover:text-foreground'"
               @click="filtersOpen = true"
             >
-              <SlidersHorizontal :size="14" />
-              Filtros<template v-if="extraFilterCount"> ({{ extraFilterCount }})</template>
+              <SlidersHorizontal :size="14" aria-hidden="true" />
+              <!-- Icon only on phones: the four type options need the width -->
+              <span class="sr-only sm:not-sr-only">Filtros</span><template v-if="extraFilterCount"> ({{ extraFilterCount }})</template>
             </button>
           </div>
 
@@ -867,6 +869,7 @@ onMounted(async () => {
             split-scheduled
             :limit="20"
             :show-all="narrowingFilter"
+            :only-pending="activeChip === 'pending'"
             :loading="store.loading"
             :nested="true"
             :has-filter="hasAnyFilter"
