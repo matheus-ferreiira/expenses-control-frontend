@@ -300,7 +300,7 @@ onUnmounted(() => {
       <button
         v-if="canConfirm"
         type="button"
-        class="mr-2 size-11 shrink-0 rounded-full bg-muted text-primary flex items-center justify-center hover:bg-primary/15 active:scale-95 transition"
+        class="mr-2 size-[44px] lg:size-9 shrink-0 rounded-full bg-muted text-primary flex items-center justify-center hover:bg-primary/15 active:scale-95 transition"
         :aria-label="confirmLabel"
         :title="confirmLabel"
         @click="emit('confirm', transaction)"
