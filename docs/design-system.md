@@ -382,7 +382,7 @@ Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-
 | Bancos conectados (`BankConnectionsPage.vue`) | No padrão desde a criação (2026-11-17): resumo "No banco" (com atalho "a lançar") + "Como conectar" à esquerda, um card por banco com linhas de conta à direita; transações da conta e "Ligar ao app" em bottom sheet |
 | A lançar (`BankReviewPage.vue`) | No padrão desde a criação (2026-11-17): resumo com o botão "Lançar N marcadas" à esquerda, lista por dia à direita com seleção (quadrado `bg-primary` marcado), edição do item em bottom sheet (toggle segmentado do tipo, chips de categoria, "Minha parte" na despesa dividida) |
 | Categorias (`CategoriesPage.vue`) | No padrão (2026-10-29) |
-| Relatórios (`MonthlyReportPage.vue`, `YearlyReportPage.vue`) | No padrão (2026-10-29) |
+| Relatórios (`MonthlyReportPage.vue`, `YearlyReportPage.vue`) | No padrão (2026-10-29). Desde 2026-12-22 mostram o previsto à parte, como o card do mês: no mês/ano em andamento "a receber"/"a pagar" sob os números e "Resultado previsto"/"No fim do ano (previsto)"; categorias com a parte prevista clara na barra (`opacity-40`) e "previsto" no valor; mês/ano futuro inteiro como previsão; gráfico anual com a parte prevista mais clara; previsões de meses passados não contam e viram aviso `text-warning` com atalho para a Visão Geral (`/finance?month=AAAA-MM&filter=pending`) |
 | Formulários de Finanças (`TransactionFormDialog` e os demais) | No padrão (2026-10-29) |
 
 Fora de Finanças: **Hoje** (`DashboardPage.vue`) no padrão desde 2026-10-29, refeita em 2026-12-17. Ordem no celular:

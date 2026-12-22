@@ -313,6 +313,9 @@ export interface CategoryBreakdownItem {
   total: number
   count: number
   percentage: number
+  /** Forecast part (still pending) shown apart from `total`, in the reports */
+  pending?: number
+  pending_count?: number
 }
 
 export interface TransactionFilters {

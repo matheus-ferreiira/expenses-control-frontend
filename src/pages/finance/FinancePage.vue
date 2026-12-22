@@ -30,6 +30,13 @@ import type { CardOverview, CategoryBreakdownItem, CreditCard, RecurrenceUpdateS
 
 const store = useFinanceStore()
 const filterState = useTransactionFilters()
+// Link from the reports to a month's forecasts: /finance?month=2026-11&filter=pending (set before the watchers exist)
+const initialQuery = useRoute().query
+if (typeof initialQuery.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialQuery.month)) {
+  filterState.month.value = initialQuery.month
+}
+const linkedToPending = initialQuery.filter === 'pending'
+if (linkedToPending) filterState.setQuickFilter('pending')
 const toast = useToast()
 
 const formOpen = ref(false)
@@ -312,7 +319,7 @@ const budgetBase = computed(() => {
 // ── Filter chips (fusão da antiga tela Transações) ──────────────────────────
 type ChipId = QuickFilter | 'transfer'
 
-const activeChip = ref<ChipId>('all')
+const activeChip = ref<ChipId>(linkedToPending ? 'pending' : 'all')
 
 const CHIPS: { id: ChipId; label: string }[] = [
   { id: 'all', label: 'Todas' },
@@ -575,13 +582,13 @@ onMounted(async () => {
   if (typeof route.query.account_id === 'string' && route.query.account_id) {
     filterState.setAccountId(route.query.account_id)
   }
-  const now = new Date()
+  const [viewedYear, viewedMonth] = filterState.month.value.split('-').map(Number)
   await Promise.all([
     store.fetchAll().then(loadCardOverviews),
     loadTransactions(),
     loadCurrentMonthSummary(),
     loadComparison(),
-    store.fetchBudget(now.getMonth() + 1, now.getFullYear()),
+    store.fetchBudget(viewedMonth!, viewedYear!),
     store.fetchGoals(),
   ])
 })

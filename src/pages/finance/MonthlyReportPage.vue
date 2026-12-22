@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { AppPageContainer, PageHeader } from '@/components/shared'
 import { Skeleton } from '@ui/skeleton'
 import { ROUTES } from '@/constants/routes'
-import { TrendingUp, PieChart, PiggyBank, AlertTriangle, Sparkles } from 'lucide-vue-next'
+import { TrendingUp, PieChart, PiggyBank, AlertTriangle, Sparkles, ChevronRight } from 'lucide-vue-next'
 import { financeApi } from '@/services/api/finance'
 import { formatCurrency, formatPercent } from '@/utils/currency'
 import { withAlpha } from '@/utils/color'
@@ -13,6 +13,8 @@ import { useFinanceStore } from '@/stores/finance'
 import CategoryBreakdownList from '@/features/finance/components/CategoryBreakdownList.vue'
 import CategoryTransactionsSheet from '@/features/finance/components/CategoryTransactionsSheet.vue'
 import MonthNavigator from '@/features/finance/components/MonthNavigator.vue'
+import { withForecastCategories } from '@/features/finance/utils/financeHelpers'
+import { userToday } from '@/composables/useUserToday'
 import type { CategoryBreakdownItem } from '@/types/finance'
 
 const router = useRouter()
@@ -24,9 +26,10 @@ const MONTH_NAMES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ]
 
-const today = new Date()
-const year = ref(today.getFullYear())
-const month = ref(today.getMonth() + 1)
+// "Today" in the profile's timezone, as on Visão Geral (the browser's date could already be another day)
+const [todayYear, todayMonth, todayDay] = userToday().split('-').map(Number) as [number, number, number]
+const year = ref(todayYear)
+const month = ref(todayMonth)
 
 const loading = ref(false)
 const report = ref<Awaited<ReturnType<typeof financeApi.monthlyReport>> | null>(null)
@@ -36,7 +39,7 @@ const monthKey = computed(() => `${year.value}-${String(month.value).padStart(2,
 
 /** past = closed month · current = in progress · future = forecast (same reading as Visão Geral) */
 const mode = computed<'past' | 'current' | 'future'>(() => {
-  const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
+  const now = `${todayYear}-${String(todayMonth).padStart(2, '0')}`
   return monthKey.value < now ? 'past' : monthKey.value > now ? 'future' : 'current'
 })
 const modeLabel = computed(() => (mode.value === 'past' ? 'Mês fechado' : mode.value === 'future' ? 'Previsão' : 'Em andamento'))
@@ -46,9 +49,23 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let chartInstance: any = null
 
+/** Categories with their forecast part: apart in the current month, all of it in a future month (see withForecastCategories) */
+const categories = computed(() => {
+  const r = report.value
+  if (!r) return []
+  return withForecastCategories(r.expenses_by_category, r.pending_expenses_by_category ?? [], mode.value)
+})
+
+/** Donut: what went out (past, current) or what is planned to go out (future); forecasts never mixed in */
 const donutCategories = computed(() =>
-  (report.value?.expenses_by_category ?? []).slice().sort((a, b) => b.total - a.total).slice(0, 8),
+  (mode.value === 'future' ? categories.value : (report.value?.expenses_by_category ?? []))
+    .slice().sort((a, b) => b.total - a.total).filter((c) => c.total > 0).slice(0, 8),
 )
+const donutTotal = computed(() => {
+  const r = report.value
+  if (!r) return 0
+  return mode.value === 'future' ? r.expenses + r.pending_expenses : r.expenses
+})
 
 async function buildDonut() {
   if (!canvasRef.value || !donutCategories.value.length) return
@@ -98,7 +115,7 @@ async function buildDonut() {
 }
 
 watch([report, loading], async ([r, l]) => {
-  if (!l && r?.expenses_by_category?.length) {
+  if (!l && r && donutCategories.value.length) {
     await nextTick()
     buildDonut()
   }
@@ -129,8 +146,8 @@ function selectMonth(key: string) {
 }
 
 function resetMonth() {
-  year.value = today.getFullYear()
-  month.value = today.getMonth() + 1
+  year.value = todayYear
+  month.value = todayMonth
   load()
 }
 
@@ -156,18 +173,51 @@ const columns = computed(() => {
     const exp = r.expenses + r.pending_expenses
     const left = Math.round((inc - exp) * 100) / 100
     return [
-      { label: 'Receita prevista', value: inc, cls: 'text-success' },
-      { label: 'Despesa prevista', value: exp, cls: 'text-destructive' },
-      { label: 'Sobra prevista', value: left, cls: left < 0 ? 'text-destructive' : 'text-foreground' },
+      { label: 'Receita prevista', value: inc, cls: 'text-success', sub: null },
+      { label: 'Despesa prevista', value: exp, cls: 'text-destructive', sub: null },
+      { label: 'Sobra prevista', value: left, cls: left < 0 ? 'text-destructive' : 'text-foreground', sub: null },
     ]
   }
   const current = mode.value === 'current'
   const left = Math.round((r.income - r.expenses) * 100) / 100
   return [
-    { label: current ? 'Recebido' : 'Receitas', value: r.income, cls: 'text-success' },
-    { label: current ? 'Gasto' : 'Despesas', value: r.expenses, cls: 'text-destructive' },
-    { label: current ? 'Sobra até hoje' : 'Sobrou', value: left, cls: left < 0 ? 'text-destructive' : 'text-foreground' },
+    {
+      label: current ? 'Recebido' : 'Receitas', value: r.income, cls: 'text-success',
+      sub: current && r.pending_income > 0 ? { value: `+${formatCurrency(r.pending_income)}`, label: 'a receber' } : null,
+    },
+    {
+      label: current ? 'Gasto' : 'Despesas', value: r.expenses, cls: 'text-destructive',
+      sub: current && r.pending_expenses > 0 ? { value: `−${formatCurrency(r.pending_expenses)}`, label: 'a pagar' } : null,
+    },
+    { label: current ? 'Sobra até hoje' : 'Sobrou', value: left, cls: left < 0 ? 'text-destructive' : 'text-foreground', sub: null },
   ]
+})
+
+/** Month in progress: how it closes if everything forecast happens (same as the Visão Geral month card) */
+const forecastResult = computed(() => {
+  const r = report.value
+  if (!r || mode.value !== 'current' || (r.pending_income === 0 && r.pending_expenses === 0)) return null
+  return Math.round((r.income + r.pending_income - r.expenses - r.pending_expenses) * 100) / 100
+})
+
+/** Closed month: forecasts that were never confirmed (paid and not marked, or did not happen) */
+const leftBehind = computed(() => {
+  const r = report.value
+  if (!r || mode.value !== 'past' || !r.pending_count) return null
+  return { count: r.pending_count, income: r.pending_income, expenses: r.pending_expenses }
+})
+function resolveLeftBehind() {
+  router.push({ name: ROUTES.FINANCE, query: { month: monthKey.value, filter: 'pending' } })
+}
+
+const confirmedCount = computed(() => (report.value ? report.value.transactions_count - (report.value.pending_count ?? 0) : 0))
+/** "3 transações no mês · 2 previstas"; a future month only has forecasts; a closed one flags them apart */
+const countLine = computed(() => {
+  const pending = mode.value === 'past' ? 0 : report.value?.pending_count ?? 0
+  const done = `${confirmedCount.value} transaç${confirmedCount.value !== 1 ? 'ões' : 'ão'} no mês`
+  const planned = `${pending} prevista${pending !== 1 ? 's' : ''}`
+  if (mode.value === 'future' && confirmedCount.value === 0) return `${planned} no mês`
+  return pending ? `${done} · ${planned}` : done
 })
 
 /**
@@ -176,20 +226,23 @@ const columns = computed(() => {
  */
 const narrative = computed(() => {
   if (!report.value) return null
-  const { income, expenses, pending_income, pending_expenses, expenses_by_category, transactions_count } = report.value
-  const pendingNote = pending_income > 0 || pending_expenses > 0
-    ? ` Ainda previstos: +${formatCurrency(pending_income)} e −${formatCurrency(pending_expenses)}.`
-    : ''
+  const { income, expenses, expenses_by_category, transactions_count } = report.value
   if (transactions_count === 0) {
     return { tone: 'neutral' as const, icon: Sparkles, text: `Não há lançamentos em ${monthLabel.value.toLowerCase()}.` }
   }
   if (mode.value === 'future') {
-    return { tone: 'neutral' as const, icon: Sparkles, text: `${monthLabel.value} ainda não começou.${pendingNote}` }
+    return { tone: 'neutral' as const, icon: Sparkles, text: `${monthLabel.value} ainda não começou: os valores vêm do que está agendado.` }
+  }
+  // Only forecasts so far: "Sobrou R$ 0,00" would say nothing
+  if (confirmedCount.value === 0) {
+    return mode.value === 'current'
+      ? { tone: 'neutral' as const, icon: Sparkles, text: `Até hoje (dia ${todayDay}), nada foi confirmado.` }
+      : { tone: 'neutral' as const, icon: Sparkles, text: `Nada foi confirmado em ${monthLabel.value.toLowerCase()}.` }
   }
   const top = expenses_by_category[0]
   const topNote = top && expenses > 0 ? ` Maior gasto: ${top.category}, ${formatCurrency(top.total)} (${formatPercent(top.percentage)} das despesas).` : ''
   if (mode.value === 'current') {
-    return { tone: 'neutral' as const, icon: Sparkles, text: `Até hoje (dia ${today.getDate()}).${pendingNote}${topNote}` }
+    return { tone: 'neutral' as const, icon: Sparkles, text: `Até hoje (dia ${todayDay}).${topNote}` }
   }
   const result = Math.round((income - expenses) * 100) / 100
   return {
@@ -290,6 +343,20 @@ onMounted(() => {
                 <p class="text-[15px] min-[400px]:text-[17px] font-semibold tabular-nums whitespace-nowrap mt-1" :class="col.cls">
                   {{ formatCurrency(col.value) }}
                 </p>
+                <p v-if="col.sub" class="text-[10.5px] text-muted-foreground tabular-nums leading-tight mt-0.5">
+                  <span class="block whitespace-nowrap">{{ col.sub.value }}</span>
+                  <span class="block">{{ col.sub.label }}</span>
+                </p>
+              </div>
+            </div>
+
+            <!-- Month in progress: the result if everything forecast happens -->
+            <div v-if="forecastResult !== null" class="mt-3 rounded-md bg-muted px-3 py-2 text-[12px]">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-muted-foreground">Resultado previsto</span>
+                <span class="tabular-nums font-semibold whitespace-nowrap" :class="forecastResult < 0 ? 'text-destructive' : 'text-success'">
+                  {{ forecastResult > 0 ? '+' : '' }}{{ formatCurrency(forecastResult) }}
+                </span>
               </div>
             </div>
 
@@ -302,6 +369,28 @@ onMounted(() => {
               <span>{{ narrative.text }}</span>
             </div>
 
+            <!-- Closed month with forecasts never confirmed: they do not count; one tap to settle them -->
+            <button
+              v-if="leftBehind"
+              type="button"
+              class="mt-3 w-full flex items-center gap-2 rounded-md bg-muted px-2.5 py-2 text-left text-[12px] leading-snug hover:bg-muted/70 transition-colors"
+              @click="resolveLeftBehind"
+            >
+              <AlertTriangle :size="14" class="shrink-0 text-warning" aria-hidden="true" />
+              <span class="flex-1 min-w-0">
+                <span class="block font-medium text-warning">
+                  {{ leftBehind.count }} {{ leftBehind.count === 1 ? 'previsão ficou' : 'previsões ficaram' }} sem confirmar
+                </span>
+                <span class="block text-muted-foreground tabular-nums">
+                  <template v-if="leftBehind.income > 0">+{{ formatCurrency(leftBehind.income) }} a receber</template>
+                  <template v-if="leftBehind.income > 0 && leftBehind.expenses > 0"> · </template>
+                  <template v-if="leftBehind.expenses > 0">−{{ formatCurrency(leftBehind.expenses) }} a pagar</template>
+                  · não entram nos números. Toque para confirmar ou apagar.
+                </span>
+              </span>
+              <ChevronRight :size="14" class="shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+
             <div v-if="monthSaved !== 0" class="mt-3 pt-3 border-t border-border flex items-center justify-between gap-3">
               <span class="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
                 <PiggyBank :size="14" class="text-primary" />
@@ -311,7 +400,7 @@ onMounted(() => {
             </div>
 
             <p class="text-[11px] text-muted-foreground mt-3">
-              {{ report.transactions_count }} transaç{{ report.transactions_count !== 1 ? 'ões' : 'ão' }} no mês
+              {{ countLine }}
             </p>
           </template>
 
@@ -325,13 +414,13 @@ onMounted(() => {
         <div v-if="!loading && donutCategories.length" class="bg-card rounded-lg p-4">
           <p class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
             <PieChart :size="14" class="shrink-0" />
-            Distribuição das despesas
+            {{ mode === 'future' ? 'Distribuição prevista das despesas' : 'Distribuição das despesas' }}
           </p>
           <div class="relative h-[200px] w-full">
             <canvas ref="canvasRef" />
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <p class="text-[11px] text-muted-foreground">Despesas</p>
-              <p class="text-[17px] font-semibold text-foreground tabular-nums">{{ formatCurrency(report?.expenses ?? 0) }}</p>
+              <p class="text-[11px] text-muted-foreground">{{ mode === 'future' ? 'Previstas' : 'Despesas' }}</p>
+              <p class="text-[17px] font-semibold text-foreground tabular-nums">{{ formatCurrency(donutTotal) }}</p>
             </div>
           </div>
           <ul class="mt-3 space-y-1">
@@ -357,9 +446,9 @@ onMounted(() => {
         v-else-if="report"
         boxed
         selectable
-        title="Despesas por categoria"
-        :empty-text="`Nenhuma despesa confirmada em ${monthLabel.toLowerCase()}.`"
-        :categories="report.expenses_by_category"
+        :title="mode === 'future' ? 'Despesas previstas por categoria' : 'Despesas por categoria'"
+        :empty-text="mode === 'future' ? `Nada previsto para ${monthLabel.toLowerCase()}.` : `Nenhuma despesa em ${monthLabel.toLowerCase()}.`"
+        :categories="categories"
         @select="openCategory"
       />
     </div>
@@ -370,6 +459,7 @@ onMounted(() => {
       type="expense"
       :month="monthKey"
       readonly
+      :include-pending="mode !== 'past'"
     />
   </AppPageContainer>
 </template>

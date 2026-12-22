@@ -131,6 +131,10 @@ Conceitos usados nas telas:
   ("Paguei / Recebi", `ConfirmTransactionSheet`). Na lista, ficam no bloco "A confirmar" (aberto, no topo,
   com o botão ✓ na linha) e cada linha diz a situação: "Pago", "Recebido", "A pagar · 30/12", "Atrasada · 2 dias".
   Saída em vermelho com `−`, entrada em verde com `+`, transferência em cinza.
+- **Previsões nos relatórios:** nunca somadas ao que aconteceu. Mês/ano em andamento: "a receber"/"a pagar" e o
+  resultado previsto à parte; categorias com a parte prevista clara (`withForecastCategories`); futuro inteiro como
+  previsão; previsões de meses passados viram aviso (`yearMonthRows`) com atalho para
+  `/finance?month=AAAA-MM&filter=pending` (a Visão Geral abre o mês na aba "A confirmar").
 - **Compra no cartão** não é "paga" sozinha: a linha mostra a fatura em que cai ("Fatura de jan", campo
   `card_cycle` da API, mês de vencimento) e não tem ✓. Dentro da fatura (`CardStatementSheet`, `in-statement`) isso some.
 - **Cartões:** fatura a pagar, fatura aberta e limite livre vêm de `GET /finance/cards/{id}/overview`.

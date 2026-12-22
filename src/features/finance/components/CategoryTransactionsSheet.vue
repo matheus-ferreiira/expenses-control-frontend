@@ -15,6 +15,8 @@ const props = defineProps<{
   month: string
   /** Rows open the transaction (Visão Geral); off where there is no detail sheet to open (reports) */
   readonly?: boolean
+  /** Also list the category's forecasts (reports of the current or a future month), marked "Previsto" */
+  includePending?: boolean
 }>()
 const emit = defineEmits<{
   'update:open': [open: boolean]
@@ -27,6 +29,9 @@ const loading = ref(false)
 const error = ref(false)
 let requestId = 0
 const hasMore = computed(() => meta.value && meta.value.current_page < meta.value.last_page)
+const pendingTotal = computed(() => (props.includePending ? props.category?.pending ?? 0 : 0))
+/** Nothing happened yet in the category: the amount on top is its forecast */
+const onlyForecast = computed(() => (props.category?.total ?? 0) === 0 && pendingTotal.value > 0)
 
 async function loadPage(page = 1) {
   if (!props.open || !props.category) return
@@ -38,6 +43,7 @@ async function loadPage(page = 1) {
     const result = await financeApi.categoryTransactions({
       year: year!, month: month!, type: props.type,
       category_id: props.category.category_id, page,
+      ...(props.includePending ? { status: 'all' as const } : {}),
     })
     if (id !== requestId) return
     transactions.value = page === 1 ? result.data : [...transactions.value, ...result.data]
@@ -49,7 +55,7 @@ async function loadPage(page = 1) {
   }
 }
 
-watch(() => [props.open, props.category?.category_id, props.type, props.month], () => {
+watch(() => [props.open, props.category?.category_id, props.type, props.month, props.includePending], () => {
   requestId++
   transactions.value = []
   meta.value = null
@@ -69,11 +75,16 @@ onBeforeUnmount(() => { requestId++ })
         <SheetDescription class="text-[12px]">
           {{ type === 'income' ? 'Receitas' : 'Despesas' }} · {{ cycleLabel(month) }}
         </SheetDescription>
-        <p class="text-[22px] font-semibold tabular-nums" :class="type === 'income' ? 'text-success' : 'text-destructive'">
+        <p v-if="onlyForecast" class="text-[22px] font-semibold tabular-nums text-muted-foreground">
+          {{ formatCurrency(pendingTotal) }} <span class="text-[12px] font-medium">previsto</span>
+        </p>
+        <p v-else class="text-[22px] font-semibold tabular-nums" :class="type === 'income' ? 'text-success' : 'text-destructive'">
           {{ formatCurrency(category?.total ?? 0) }}
+          <span v-if="pendingTotal > 0" class="text-[12px] font-medium text-muted-foreground">+{{ formatCurrency(pendingTotal) }} previsto</span>
         </p>
         <p class="text-[11px] text-muted-foreground">
-          Transações confirmadas. Em despesas compartilhadas, considera apenas sua parte.
+          {{ includePending ? 'Transações confirmadas e previstas.' : 'Transações confirmadas.' }}
+          Em despesas compartilhadas, considera apenas sua parte.
         </p>
       </SheetHeader>
 
@@ -89,7 +100,10 @@ onBeforeUnmount(() => { requestId++ })
             >
               <span class="flex-1 min-w-0">
                 <span class="block text-[13px] font-medium truncate">{{ transaction.description }}</span>
-                <span class="block text-[11px] text-muted-foreground">{{ formatDayMonth(transaction.transaction_date) }}</span>
+                <span v-if="transaction.status === 'pending'" class="block text-[11px] font-medium text-warning">
+                  Previsto · {{ formatDayMonth(transaction.transaction_date) }}
+                </span>
+                <span v-else class="block text-[11px] text-muted-foreground">{{ formatDayMonth(transaction.transaction_date) }}</span>
               </span>
               <span class="text-[13px] font-medium tabular-nums shrink-0" :class="type === 'income' ? 'text-success' : 'text-destructive'">
                 {{ formatCurrency((transaction.economic_effect?.[type] ?? 0) / 100) }}
@@ -108,7 +122,7 @@ onBeforeUnmount(() => { requestId++ })
           </button>
         </div>
         <p v-else-if="!transactions.length" class="px-5 py-6 text-[12px] text-center text-muted-foreground">
-          Nenhuma transação confirmada nesta categoria no mês selecionado.
+          {{ includePending ? 'Nenhuma transação nesta categoria no mês selecionado.' : 'Nenhuma transação confirmada nesta categoria no mês selecionado.' }}
         </p>
         <button
           v-else-if="hasMore"

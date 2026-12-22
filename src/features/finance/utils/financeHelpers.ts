@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 import { Banknote, Landmark, PiggyBank, TrendingUp, Wallet } from 'lucide-vue-next'
-import type { Transaction, TransactionType, AccountType, CardStatementInfo } from '@/types/finance'
+import type { Transaction, TransactionType, AccountType, CardStatementInfo, CategoryBreakdownItem } from '@/types/finance'
 import { toISODate } from '@/utils/date'
 
 // ── Month helpers ──────────────────────────────────────────────────────────
@@ -212,4 +212,76 @@ export function billMonthName(cycle: string): string {
 export function cycleLabel(cycle: string): string {
   const [y, m] = cycle.split('-').map(Number)
   return `${MON_ABBR[(m ?? 1) - 1]}/${y}`
+}
+
+/**
+ * Joins a month's categories with their forecast (pending) part, as the reports show them.
+ * - past: only what happened (forecasts left behind are flagged elsewhere, never counted)
+ * - current: what happened in `total`, the forecast apart in `pending` (categories with only a forecast appear too)
+ * - future: everything is forecast, so the two add up into `total` and the share is over that sum
+ * Largest first by what the category will reach (total + forecast).
+ */
+export function withForecastCategories(
+  confirmed: CategoryBreakdownItem[],
+  forecast: CategoryBreakdownItem[],
+  mode: 'past' | 'current' | 'future',
+): CategoryBreakdownItem[] {
+  const key = (c: CategoryBreakdownItem) => c.category_id ?? `name:${c.category}`
+  const rows = new Map<string, CategoryBreakdownItem>()
+  for (const c of confirmed) rows.set(key(c), { ...c, pending: 0, pending_count: 0 })
+  if (mode !== 'past') {
+    for (const p of forecast) {
+      const row = rows.get(key(p)) ?? { ...p, total: 0, count: 0, percentage: 0, pending: 0, pending_count: 0 }
+      row.pending = (row.pending ?? 0) + p.total
+      row.pending_count = (row.pending_count ?? 0) + p.count
+      rows.set(key(p), row)
+    }
+  }
+  let list = [...rows.values()]
+  if (mode === 'future') {
+    list = list.map((c) => ({ ...c, total: round2(c.total + (c.pending ?? 0)), count: c.count + (c.pending_count ?? 0), pending: 0, pending_count: 0 }))
+    const sum = list.reduce((acc, c) => acc + c.total, 0)
+    list = list.map((c) => ({ ...c, percentage: sum > 0 ? Math.round((c.total / sum) * 1000) / 10 : 0 }))
+  }
+  return list.sort((a, b) => b.total + (b.pending ?? 0) - (a.total + (a.pending ?? 0)))
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/** One month of GET /finance/reports/yearly */
+export interface YearMonthEntry {
+  month: number
+  income: number
+  expenses: number
+  saved: number
+  balance: number
+  pending_income?: number
+  pending_expenses?: number
+  pending_count?: number
+}
+
+/**
+ * The yearly report's months: what happened and, from the current month on, what is forecast.
+ * Forecasts of months already gone were never confirmed: they are not counted, only flagged (`leftBehind`).
+ * `leftover` is what happened (closed and current months) or the forecast (future months).
+ */
+export function yearMonthRows(months: YearMonthEntry[], year: number, currentYear: number, currentMonth: number) {
+  return months.map((m, i) => {
+    const mode: 'past' | 'current' | 'future' =
+      year < currentYear || (year === currentYear && m.month < currentMonth) ? 'past'
+        : year === currentYear && m.month === currentMonth ? 'current' : 'future'
+    const forecastIncome = mode === 'past' ? 0 : m.pending_income ?? 0
+    const forecastExpenses = mode === 'past' ? 0 : m.pending_expenses ?? 0
+    const leftBehind = mode === 'past' ? m.pending_count ?? 0 : 0
+    const leftover = mode === 'future'
+      ? round2(m.income + forecastIncome - m.expenses - forecastExpenses)
+      : round2(m.income - m.expenses)
+    const previous = months[i - 1]
+    // Only closed months are compared: a month in progress against a whole one would always look better
+    const delta = mode === 'past' && previous ? round2(m.expenses - previous.expenses) : null
+    const visible = m.income > 0 || m.expenses > 0 || (m.saved ?? 0) > 0 || forecastIncome > 0 || forecastExpenses > 0 || leftBehind > 0
+    return { ...m, mode, forecastIncome, forecastExpenses, leftBehind, leftover, delta, visible }
+  })
 }

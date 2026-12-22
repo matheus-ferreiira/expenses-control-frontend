@@ -28,14 +28,31 @@ const props = withDefaults(defineProps<{
 const store = useFinanceStore()
 const emit = defineEmits<{ select: [category: CategoryBreakdownItem] }>()
 
-const sorted = computed(() => props.categories.slice().sort((a, b) => b.total - a.total))
-const maxTotal = computed(() => Math.max(...sorted.value.map((c) => c.total), 1))
+/** What the category reaches: what happened plus its forecast part (reports; elsewhere `pending` is absent) */
+const reach = (c: CategoryBreakdownItem) => c.total + (c.pending ?? 0)
+const sorted = computed(() => props.categories.slice().sort((a, b) => reach(b) - reach(a)))
+const maxTotal = computed(() => Math.max(...sorted.value.map(reach), 1))
 
 const expanded = ref(false)
 // Another month or type starts collapsed again
 watch(() => props.categories, () => { expanded.value = false })
 const visible = computed(() => (props.compact && !expanded.value ? sorted.value.slice(0, props.limit) : sorted.value))
-const barWidth = (cat: CategoryBreakdownItem) => `${Math.min(100, Math.round((cat.total / maxTotal.value) * 100))}%`
+const pct = (value: number) => Math.min(100, Math.round((value / maxTotal.value) * 100))
+const barWidth = (cat: CategoryBreakdownItem) => `${pct(cat.total)}%`
+/** Lighter part of the bar, right after what happened */
+const pendingBar = (cat: CategoryBreakdownItem) => ({ left: `${pct(cat.total)}%`, width: `${Math.max(0, pct(reach(cat)) - pct(cat.total))}%`, background: cat.color })
+/** Only a forecast so far: the amount is the forecast, said as such */
+const onlyForecast = (cat: CategoryBreakdownItem) => cat.total === 0 && (cat.pending ?? 0) > 0
+
+function footer(cat: CategoryBreakdownItem): string {
+  const parts: string[] = []
+  if (cat.count > 0) parts.push(`${cat.count} transaç${cat.count !== 1 ? 'ões' : 'ão'}`)
+  const pending = cat.pending ?? 0
+  const pendingCount = cat.pending_count ?? 0
+  if (pending > 0 && cat.total > 0) parts.push(`+${formatCurrency(pending)} previsto`)
+  else if (pending > 0) parts.push(`${pendingCount} prevista${pendingCount !== 1 ? 's' : ''}`)
+  return parts.join(' · ')
+}
 
 function categoryIcon(item: CategoryBreakdownItem): object {
   const cat = store.categories.find((c) => (item.category_id ? c.id === item.category_id : c.name === item.category))
@@ -83,8 +100,9 @@ function categoryIcon(item: CategoryBreakdownItem): object {
               <component :is="categoryIcon(cat)" :size="12" :stroke-width="2" />
             </span>
             <span class="flex-1 min-w-0 text-[13px] text-foreground truncate">{{ cat.category }}</span>
-            <span class="w-12 h-1.5 bg-muted rounded-full overflow-hidden shrink-0" aria-hidden="true">
-              <span class="block h-full rounded-full" :style="{ width: barWidth(cat), background: cat.color }" />
+            <span class="relative w-12 h-1.5 bg-muted rounded-full overflow-hidden shrink-0" aria-hidden="true">
+              <span class="absolute inset-y-0 left-0 rounded-full" :style="{ width: barWidth(cat), background: cat.color }" />
+              <span v-if="cat.pending" class="absolute inset-y-0 rounded-full opacity-40" :style="pendingBar(cat)" />
             </span>
             <span class="min-w-[84px] text-right text-[13px] tabular-nums font-medium whitespace-nowrap shrink-0">{{ formatCurrency(cat.total) }}</span>
             <ChevronRight v-if="selectable" :size="14" class="shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -99,20 +117,26 @@ function categoryIcon(item: CategoryBreakdownItem): object {
               <component :is="categoryIcon(cat)" :size="14" :stroke-width="1.9" />
             </span>
             <span class="flex-1 text-[13px] text-foreground truncate">{{ cat.category }}</span>
-            <div class="text-right shrink-0">
+            <div v-if="onlyForecast(cat)" class="text-right shrink-0">
+              <span class="block text-[13px] tabular-nums font-medium text-muted-foreground">{{ formatCurrency(cat.pending ?? 0) }}</span>
+              <span class="block text-[12px] text-muted-foreground">previsto</span>
+            </div>
+            <div v-else class="text-right shrink-0">
               <span class="block text-[13px] tabular-nums font-medium">{{ formatCurrency(cat.total) }}</span>
               <span class="block text-[12px] tabular-nums text-muted-foreground">{{ formatPercent(cat.percentage) }} do total</span>
             </div>
             <ChevronRight v-if="selectable" :size="14" class="shrink-0 text-muted-foreground" aria-hidden="true" />
           </div>
-          <div class="mt-1.5 ml-10 h-1.5 bg-muted rounded-full overflow-hidden">
+          <!-- Bar: what happened (solid) and the forecast (lighter), as on the month card -->
+          <div class="relative mt-1.5 ml-10 h-1.5 bg-muted rounded-full overflow-hidden">
             <div
-              class="h-full rounded-full transition-all duration-500"
+              class="absolute inset-y-0 left-0 rounded-full transition-all duration-500"
               :style="{ width: barWidth(cat), background: cat.color }"
             />
+            <div v-if="cat.pending" class="absolute inset-y-0 rounded-full opacity-40 transition-all duration-500" :style="pendingBar(cat)" />
           </div>
           <p class="ml-10 mt-1 text-[10.5px] text-muted-foreground tabular-nums">
-            {{ cat.count }} transaç{{ cat.count !== 1 ? 'ões' : 'ão' }}
+            {{ footer(cat) }}
           </p>
           </template>
         </component>

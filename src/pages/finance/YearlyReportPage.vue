@@ -8,18 +8,18 @@ import { Skeleton } from '@ui/skeleton'
 import { AlertTriangle, BarChart3, Calendar, CheckCircle2, ChevronLeft, ChevronRight, PiggyBank } from 'lucide-vue-next'
 import { financeApi } from '@/services/api/finance'
 import { formatCurrency } from '@/utils/currency'
+import { userToday } from '@/composables/useUserToday'
 import { ROUTES } from '@/constants/routes'
+import { yearMonthRows, type YearMonthEntry } from '@/features/finance/utils/financeHelpers'
 
-type MonthEntry = { month: number; income: number; expenses: number; saved: number; balance: number }
-type YearlyReport = { year: number; months: MonthEntry[] }
+type YearlyReport = { year: number; months: YearMonthEntry[] }
 
 const router = useRouter()
-const year = ref(new Date().getFullYear())
+// "Today" in the profile's timezone (the browser's date could already be another day or year)
+const [currentYear, currentMonth] = userToday().split('-').map(Number) as [number, number]
+const year = ref(currentYear)
 const report = ref<YearlyReport | null>(null)
 const loading = ref(false)
-
-const currentYear = new Date().getFullYear()
-const currentMonth = new Date().getMonth() + 1
 
 const chartRef = ref<HTMLCanvasElement | null>(null)
 let chartInstance: unknown = null
@@ -47,62 +47,96 @@ function prevYear() { year.value--; load() }
 function nextYear() { year.value++; load() }
 function resetYear() { year.value = currentYear; load() }
 
+/** past = closed year · current = in progress · future = forecast (same reading as the monthly report) */
+const yearMode = computed<'past' | 'current' | 'future'>(() =>
+  year.value < currentYear ? 'past' : year.value > currentYear ? 'future' : 'current',
+)
+const yearModeLabel = computed(() => (yearMode.value === 'past' ? 'Ano fechado' : yearMode.value === 'future' ? 'Previsão' : 'Em andamento'))
+
+/**
+ * Each month with what happened and, from the current month on, what is forecast.
+ * Forecasts of months already gone were never confirmed: they do not count and are flagged (`leftBehind`).
+ */
+const rows = computed(() => (report.value ? yearMonthRows(report.value.months, year.value, currentYear, currentMonth) : []))
+
 // ── KPIs ──────────────────────────────────────────────────────────────────────
 
-const totalIncome = computed(() =>
-  report.value?.months.reduce((s, m) => s + m.income, 0) ?? 0,
-)
-const totalExpenses = computed(() =>
-  report.value?.months.reduce((s, m) => s + m.expenses, 0) ?? 0,
-)
-const totalSaved = computed(() =>
-  report.value?.months.reduce((s, m) => s + (m.saved ?? 0), 0) ?? 0,
-)
+const sum = (pick: (r: (typeof rows.value)[number]) => number) => Math.round(rows.value.reduce((s, r) => s + pick(r), 0) * 100) / 100
+const totalIncome = computed(() => sum((r) => r.income))
+const totalExpenses = computed(() => sum((r) => r.expenses))
+const forecastIncome = computed(() => sum((r) => r.forecastIncome))
+const forecastExpenses = computed(() => sum((r) => r.forecastExpenses))
+const totalSaved = computed(() => sum((r) => r.saved ?? 0))
+const leftBehindCount = computed(() => rows.value.reduce((s, r) => s + r.leftBehind, 0))
 /** Entrou − saiu, as on Visão Geral and the monthly report: money put away is shown apart, not subtracted */
 const yearLeftover = computed(() => Math.round((totalIncome.value - totalExpenses.value) * 100) / 100)
+/** What the year reaches if everything forecast happens */
+const expectedIncome = computed(() => Math.round((totalIncome.value + forecastIncome.value) * 100) / 100)
+const expectedExpenses = computed(() => Math.round((totalExpenses.value + forecastExpenses.value) * 100) / 100)
+const expectedLeftover = computed(() => Math.round((expectedIncome.value - expectedExpenses.value) * 100) / 100)
+const hasForecast = computed(() => forecastIncome.value > 0 || forecastExpenses.value > 0)
 
-const hasData = computed(() =>
-  report.value?.months.some((m) => m.income > 0 || m.expenses > 0 || (m.saved ?? 0) > 0) ?? false,
+const hasData = computed(() => rows.value.some((r) => r.visible))
+
+const columns = computed(() => {
+  if (yearMode.value === 'future') {
+    return [
+      { label: 'Receita prevista', value: expectedIncome.value, cls: 'text-success', sub: null },
+      { label: 'Despesa prevista', value: expectedExpenses.value, cls: 'text-destructive', sub: null },
+      { label: 'Sobra prevista', value: expectedLeftover.value, cls: expectedLeftover.value < 0 ? 'text-destructive' : 'text-foreground', sub: null },
+    ]
+  }
+  const current = yearMode.value === 'current'
+  return [
+    {
+      label: current ? 'Recebido' : 'Receitas', value: totalIncome.value, cls: 'text-success',
+      sub: current && forecastIncome.value > 0 ? { value: `+${formatCurrency(forecastIncome.value)}`, label: 'a receber' } : null,
+    },
+    {
+      label: current ? 'Gasto' : 'Despesas', value: totalExpenses.value, cls: 'text-destructive',
+      sub: current && forecastExpenses.value > 0 ? { value: `−${formatCurrency(forecastExpenses.value)}`, label: 'a pagar' } : null,
+    },
+    {
+      label: current ? 'Sobra até hoje' : 'Sobrou', value: yearLeftover.value,
+      cls: yearLeftover.value < 0 ? 'text-destructive' : 'text-foreground', sub: null,
+    },
+  ]
+})
+
+/** Months the averages are over: what happened (past, current year) or what is planned (future year) */
+const effectiveMonths = computed(() =>
+  rows.value
+    .map((r) => ({ month: r.month, expenses: yearMode.value === 'future' ? r.expenses + r.forecastExpenses : r.expenses, income: yearMode.value === 'future' ? r.income + r.forecastIncome : r.income }))
+    .filter((m) => m.income > 0 || m.expenses > 0),
 )
-
-const monthsWithData = computed(() =>
-  report.value?.months.filter((m) => m.income > 0 || m.expenses > 0 || (m.saved ?? 0) > 0).length ?? 0,
-)
-
 const avgMonthlyExpenses = computed(() =>
-  monthsWithData.value > 0 ? totalExpenses.value / monthsWithData.value : 0,
+  effectiveMonths.value.length ? effectiveMonths.value.reduce((s, m) => s + m.expenses, 0) / effectiveMonths.value.length : 0,
 )
-
 const worstMonth = computed(() => {
-  if (!report.value) return null
-  const m = [...report.value.months].sort((a, b) => b.expenses - a.expenses)[0]
-  return m && m.expenses > 0 ? { name: MONTH_FULL[(m.month - 1)], expenses: m.expenses } : null
+  const m = [...effectiveMonths.value].sort((a, b) => b.expenses - a.expenses)[0]
+  return m && m.expenses > 0 ? { name: MONTH_FULL[m.month - 1], expenses: m.expenses } : null
 })
 
 /** Same status sentences as the Visão Geral month card (the old "taxa de poupança" read -2335% on small incomes) */
-const status = computed<{ tone: 'ok' | 'danger'; text: string } | null>(() => {
+const status = computed<{ tone: 'ok' | 'warn' | 'danger'; text: string } | null>(() => {
   if (!hasData.value) return null
+  if (yearMode.value !== 'past' && hasForecast.value) {
+    if (expectedIncome.value === 0 && expectedExpenses.value === 0) return null
+    if (expectedLeftover.value < 0) {
+      return { tone: yearMode.value === 'future' ? 'warn' : 'danger', text: `Pelo previsto, o ano fecha ${formatCurrency(-expectedLeftover.value)} no negativo` }
+    }
+    return { tone: 'ok', text: expectedIncome.value > 0 ? `Pelo previsto, sobram ${Math.round((expectedLeftover.value / expectedIncome.value) * 100)}% do que entra` : 'Sem despesas previstas' }
+  }
+  if (totalIncome.value === 0 && totalExpenses.value === 0) return null
   if (yearLeftover.value >= 0) {
     return { tone: 'ok', text: totalIncome.value > 0 ? `Sobrou ${Math.round((yearLeftover.value / totalIncome.value) * 100)}% do que entrou` : `Sobrou ${formatCurrency(yearLeftover.value)}` }
   }
   return { tone: 'danger', text: `Saiu ${formatCurrency(-yearLeftover.value)} a mais do que entrou` }
 })
 
-// ── Months with deltas ────────────────────────────────────────────────────────
+const visibleRows = computed(() => rows.value.filter((r) => r.visible))
 
-const monthsWithDelta = computed<Array<MonthEntry & { leftover: number; delta: number | null }>>(() => {
-  if (!report.value) return []
-  return report.value.months
-    .map((m, i) => ({
-      ...m,
-      leftover: Math.round((m.income - m.expenses) * 100) / 100,
-      delta: i === 0 ? null : m.expenses - (report.value!.months[i - 1]?.expenses ?? 0),
-    }))
-    // Months without movement are noise
-    .filter((m) => m.income > 0 || m.expenses > 0 || (m.saved ?? 0) > 0)
-})
-
-// ── Chart ─────────────────────────────────────────────────────────────────────
+// ── Chart: what happened (solid) and the forecast (lighter) per month ──────────
 
 function destroyChart() {
   if (chartInstance) {
@@ -125,31 +159,26 @@ async function buildChart() {
     await import('chart.js')
   Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
-  const labels = MONTH_NAMES
-  const incomeData = report.value.months.map((m) => m.income)
-  const expenseData = report.value.months.map((m) => m.expenses)
+  const data = rows.value
+  const bar = (label: string, values: number[], token: string, stack: string, forecast: boolean) => ({
+    label,
+    data: values,
+    stack,
+    backgroundColor: hsl(token, forecast ? 0.25 : 0.7),
+    borderColor: hsl(token, forecast ? 0.6 : 1),
+    borderWidth: 1,
+    borderRadius: 4,
+  })
 
   chartInstance = new Chart(chartRef.value, {
     type: 'bar',
     data: {
-      labels,
+      labels: MONTH_NAMES,
       datasets: [
-        {
-          label: 'Receitas',
-          data: incomeData,
-          backgroundColor: hsl('--success', 0.7),
-          borderColor: hsl('--success'),
-          borderWidth: 1,
-          borderRadius: 4,
-        },
-        {
-          label: 'Despesas',
-          data: expenseData,
-          backgroundColor: hsl('--destructive', 0.7),
-          borderColor: hsl('--destructive'),
-          borderWidth: 1,
-          borderRadius: 4,
-        },
+        bar('Receitas', data.map((m) => m.income), '--success', 'in', false),
+        bar('Receitas previstas', data.map((m) => m.forecastIncome), '--success', 'in', true),
+        bar('Despesas', data.map((m) => m.expenses), '--destructive', 'out', false),
+        bar('Despesas previstas', data.map((m) => m.forecastExpenses), '--destructive', 'out', true),
       ],
     },
     options: {
@@ -157,7 +186,12 @@ async function buildChart() {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { display: true, position: 'top', labels: { boxWidth: 12, font: { size: 11 }, color: hsl('--muted-foreground') } },
+        legend: {
+          display: true,
+          position: 'top',
+          // The lighter parts are explained under the chart; the legend keeps the two series
+          labels: { boxWidth: 12, font: { size: 11 }, color: hsl('--muted-foreground'), filter: (item) => !item.text.includes('previstas') },
+        },
         tooltip: {
           backgroundColor: hsl('--card'),
           borderColor: hsl('--border'),
@@ -165,6 +199,7 @@ async function buildChart() {
           padding: 10,
           titleColor: hsl('--foreground'),
           bodyColor: hsl('--muted-foreground'),
+          filter: (item) => (item.parsed.y ?? 0) !== 0,
           callbacks: {
             label: (ctx) => ` ${ctx.dataset.label}: ${formatCurrency(ctx.parsed.y ?? 0)}`,
           },
@@ -172,10 +207,12 @@ async function buildChart() {
       },
       scales: {
         x: {
+          stacked: true,
           grid: { display: false },
           ticks: { color: hsl('--muted-foreground'), font: { size: 11 } },
         },
         y: {
+          stacked: true,
           grid: { color: hsl('--border') },
           ticks: {
             color: hsl('--muted-foreground'),
@@ -253,9 +290,7 @@ function hsl(token: string, alpha = 1): string {
                 Este ano
               </Button>
             </div>
-            <p class="text-[11px] text-muted-foreground -mt-0.5">
-              {{ year === currentYear ? 'Em andamento' : year < currentYear ? 'Ano fechado' : 'Previsão' }}
-            </p>
+            <p class="text-[11px] text-muted-foreground -mt-0.5">{{ yearModeLabel }}</p>
           </div>
 
           <div v-if="loading" class="grid grid-cols-3 gap-2">
@@ -267,27 +302,30 @@ function hsl(token: string, alpha = 1): string {
 
           <template v-else-if="report && hasData">
             <div class="grid grid-cols-3 gap-2 text-center">
-              <div class="min-w-0">
-                <p class="text-[10px] text-muted-foreground uppercase tracking-widest leading-tight h-[26px] flex items-end justify-center">Receitas</p>
-                <p class="text-[15px] min-[400px]:text-[17px] font-semibold tabular-nums whitespace-nowrap mt-1 text-success">{{ formatCurrency(totalIncome) }}</p>
+              <div v-for="col in columns" :key="col.label" class="min-w-0">
+                <p class="text-[10px] text-muted-foreground uppercase tracking-widest leading-tight h-[26px] flex items-end justify-center">{{ col.label }}</p>
+                <p class="text-[15px] min-[400px]:text-[17px] font-semibold tabular-nums whitespace-nowrap mt-1" :class="col.cls">{{ formatCurrency(col.value) }}</p>
+                <p v-if="col.sub" class="text-[10.5px] text-muted-foreground tabular-nums leading-tight mt-0.5">
+                  <span class="block whitespace-nowrap">{{ col.sub.value }}</span>
+                  <span class="block">{{ col.sub.label }}</span>
+                </p>
               </div>
-              <div class="min-w-0">
-                <p class="text-[10px] text-muted-foreground uppercase tracking-widest leading-tight h-[26px] flex items-end justify-center">Despesas</p>
-                <p class="text-[15px] min-[400px]:text-[17px] font-semibold tabular-nums whitespace-nowrap mt-1 text-destructive">{{ formatCurrency(totalExpenses) }}</p>
-              </div>
-              <div class="min-w-0">
-                <p class="text-[10px] text-muted-foreground uppercase tracking-widest leading-tight h-[26px] flex items-end justify-center">Sobrou</p>
-                <p
-                  class="text-[15px] min-[400px]:text-[17px] font-semibold tabular-nums whitespace-nowrap mt-1"
-                  :class="yearLeftover < 0 ? 'text-destructive' : 'text-foreground'"
-                >{{ formatCurrency(yearLeftover) }}</p>
+            </div>
+
+            <!-- Year in progress: how it closes if everything forecast happens -->
+            <div v-if="yearMode === 'current' && hasForecast" class="mt-3 rounded-md bg-muted px-3 py-2 text-[12px]">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-muted-foreground">No fim do ano (previsto)</span>
+                <span class="tabular-nums font-semibold whitespace-nowrap" :class="expectedLeftover < 0 ? 'text-destructive' : 'text-success'">
+                  {{ expectedLeftover > 0 ? '+' : '' }}{{ formatCurrency(expectedLeftover) }}
+                </span>
               </div>
             </div>
 
             <div
               v-if="status"
               class="mt-3 flex items-center gap-2 rounded-md bg-muted px-2.5 py-2 text-[12px] font-medium"
-              :class="status.tone === 'danger' ? 'text-destructive' : 'text-success'"
+              :class="status.tone === 'danger' ? 'text-destructive' : status.tone === 'warn' ? 'text-warning' : 'text-success'"
             >
               <CheckCircle2 v-if="status.tone === 'ok'" :size="14" class="shrink-0" />
               <AlertTriangle v-else :size="14" class="shrink-0" />
@@ -296,7 +334,7 @@ function hsl(token: string, alpha = 1): string {
 
             <div class="mt-3 rounded-md bg-muted px-3 py-2 space-y-1 text-[12px]">
               <div class="flex items-center justify-between gap-3">
-                <span class="text-muted-foreground">Despesa média por mês</span>
+                <span class="text-muted-foreground">{{ yearMode === 'future' ? 'Despesa média prevista por mês' : 'Despesa média por mês' }}</span>
                 <span class="tabular-nums font-medium whitespace-nowrap">{{ formatCurrency(avgMonthlyExpenses) }}</span>
               </div>
               <div v-if="worstMonth" class="flex items-center justify-between gap-3">
@@ -304,6 +342,12 @@ function hsl(token: string, alpha = 1): string {
                 <span class="tabular-nums font-medium whitespace-nowrap">{{ worstMonth.name }} · {{ formatCurrency(worstMonth.expenses) }}</span>
               </div>
             </div>
+
+            <!-- Forecasts of months already gone: they do not count (each month is marked below) -->
+            <p v-if="leftBehindCount" class="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-warning">
+              <AlertTriangle :size="13" class="shrink-0 mt-px" aria-hidden="true" />
+              {{ leftBehindCount }} {{ leftBehindCount === 1 ? 'previsão de mês passado ficou' : 'previsões de meses passados ficaram' }} sem confirmar e não {{ leftBehindCount === 1 ? 'entra' : 'entram' }} nos números.
+            </p>
 
             <div v-if="totalSaved !== 0" class="mt-3 pt-3 border-t border-border flex items-center justify-between gap-3">
               <span class="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -335,16 +379,17 @@ function hsl(token: string, alpha = 1): string {
           <div class="relative h-56">
             <canvas ref="chartRef" />
           </div>
+          <p v-if="hasForecast" class="mt-2 text-[11px] text-muted-foreground">Parte clara das barras: previsto (ainda não confirmado).</p>
         </div>
 
         <!-- Months: a row opens that month's report -->
         <section class="bg-card rounded-lg overflow-hidden">
           <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
             <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Mês a mês</p>
-            <span class="text-[11px] text-muted-foreground">{{ monthsWithDelta.length }} {{ monthsWithDelta.length === 1 ? 'mês' : 'meses' }}</span>
+            <span class="text-[11px] text-muted-foreground">{{ visibleRows.length }} {{ visibleRows.length === 1 ? 'mês' : 'meses' }}</span>
           </div>
           <ul class="divide-y divide-border">
-            <li v-for="m in monthsWithDelta" :key="m.month">
+            <li v-for="m in visibleRows" :key="m.month">
               <button
                 type="button"
                 class="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/50 transition-colors"
@@ -354,20 +399,33 @@ function hsl(token: string, alpha = 1): string {
                 <div class="flex-1 min-w-0">
                   <p class="text-[14px] font-medium text-foreground">
                     {{ MONTH_FULL[m.month - 1] }}
-                    <span v-if="m.month === currentMonth && year === currentYear" class="text-[11px] font-normal text-muted-foreground"> · em andamento</span>
+                    <span v-if="m.mode === 'current'" class="text-[11px] font-normal text-muted-foreground"> · em andamento</span>
+                    <span v-else-if="m.mode === 'future'" class="text-[11px] font-normal text-muted-foreground"> · previsto</span>
                   </p>
+                  <!-- Future month: the forecast is the month; otherwise what happened -->
                   <p class="text-[12px] tabular-nums mt-0.5">
-                    <span class="text-success">+{{ formatCurrency(m.income) }}</span>
+                    <span class="text-success">+{{ formatCurrency(m.mode === 'future' ? m.income + m.forecastIncome : m.income) }}</span>
                     <span class="text-muted-foreground"> · </span>
-                    <span class="text-destructive">−{{ formatCurrency(m.expenses) }}</span>
+                    <span class="text-destructive">−{{ formatCurrency(m.mode === 'future' ? m.expenses + m.forecastExpenses : m.expenses) }}</span>
+                  </p>
+                  <p v-if="m.mode === 'current' && (m.forecastIncome > 0 || m.forecastExpenses > 0)" class="text-[11px] tabular-nums text-muted-foreground mt-0.5">
+                    A confirmar:
+                    <template v-if="m.forecastIncome > 0">+{{ formatCurrency(m.forecastIncome) }}</template>
+                    <template v-if="m.forecastIncome > 0 && m.forecastExpenses > 0"> · </template>
+                    <template v-if="m.forecastExpenses > 0">−{{ formatCurrency(m.forecastExpenses) }}</template>
+                  </p>
+                  <p v-if="m.leftBehind" class="text-[11px] text-warning mt-0.5">
+                    {{ m.leftBehind }} {{ m.leftBehind === 1 ? 'previsão ficou' : 'previsões ficaram' }} sem confirmar
                   </p>
                 </div>
                 <div class="text-right shrink-0">
                   <p class="text-[14px] font-semibold tabular-nums" :class="m.leftover < 0 ? 'text-destructive' : 'text-foreground'">
                     {{ formatCurrency(m.leftover) }}
                   </p>
+                  <p v-if="m.mode === 'future'" class="text-[11px] text-muted-foreground mt-0.5">previsto</p>
+                  <p v-else-if="m.mode === 'current'" class="text-[11px] text-muted-foreground mt-0.5">até hoje</p>
                   <p
-                    v-if="m.delta !== null && m.delta !== 0"
+                    v-else-if="m.delta !== null && m.delta !== 0"
                     class="text-[11px] tabular-nums mt-0.5"
                     :class="m.delta > 0 ? 'text-destructive' : 'text-success'"
                   >

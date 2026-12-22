@@ -273,15 +273,21 @@ export const financeApi = {
         pending_income: number
         pending_expenses: number
         pending_saved: number
+        /** Previsões do mês ainda não confirmadas (num mês fechado: as que ficaram para trás) */
+        pending_count: number
         transactions_count: number
         /** Maior despesa confirmada do mês (pela parte própria), ou null */
         largest_expense: { id: string; description: string; amount: number; transaction_date: string; category: string | null } | null
         expenses_by_category: CategoryBreakdownItem[]
         income_by_category: CategoryBreakdownItem[]
+        /** O previsto por categoria, à parte do que já aconteceu */
+        pending_expenses_by_category: CategoryBreakdownItem[]
+        pending_income_by_category: CategoryBreakdownItem[]
       }>>(API_ENDPOINTS.FINANCE.REPORTS_MONTHLY, { params: { year, month } })
       .then(unwrap),
 
-  categoryTransactions: (params: { year: number; month: number; type: 'income' | 'expense'; category_id: string | null; page?: number }) =>
+  /** status 'all' traz também as previstas da categoria (padrão: só confirmadas) */
+  categoryTransactions: (params: { year: number; month: number; type: 'income' | 'expense'; category_id: string | null; page?: number; status?: 'confirmed' | 'all' }) =>
     client
       .get<PaginatedResponse<Transaction>>(API_ENDPOINTS.FINANCE.REPORTS_CATEGORY_TRANSACTIONS, { params })
       .then(unwrapPaginated),
@@ -312,6 +318,9 @@ export const financeApi = {
           expenses: number
           saved: number
           balance: number
+          pending_income: number
+          pending_expenses: number
+          pending_count: number
         }>
       }>>(API_ENDPOINTS.FINANCE.REPORTS_YEARLY, { params: { year } })
       .then(unwrap),

@@ -12,9 +12,9 @@ const category: CategoryBreakdownItem = { category_id: 'food', category: 'Alimen
 const shared = { id: 'shared', description: 'Almoço compartilhado', transaction_date: '2026-10-10', amount: 100, economic_effect: { income: 0, expense: 2500 } } as Transaction
 const response = (data: Transaction[], page = 1, last = 1) => ({ data, meta: { current_page: page, last_page: last, total: last, per_page: 1, from: page, to: page } })
 
-function mountSheet() {
+function mountSheet(extra: Record<string, unknown> = {}) {
   return mount(CategoryTransactionsSheet, {
-    props: { open: true, category, type: 'expense', month: '2026-10' },
+    props: { open: true, category, type: 'expense', month: '2026-10', ...extra },
     global: { stubs: Object.fromEntries(['Sheet', 'SheetContent', 'SheetHeader', 'SheetTitle', 'SheetDescription'].map((name) => [name, { template: '<div><slot /></div>' }])) },
   })
 }
@@ -73,6 +73,32 @@ describe('category breakdown', () => {
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(0)
     expect(wrapper.text()).toContain('Nenhuma transação confirmada')
+    wrapper.unmount()
+  })
+
+  it('shows the forecast part apart: lighter bar, amount said as forecast', () => {
+    const home = { ...category, category_id: 'home', category: 'Moradia', total: 0, count: 0, percentage: 0, pending: 700, pending_count: 1 }
+    const food = { ...category, total: 90, count: 3, pending: 30, pending_count: 1 }
+    const wrapper = mount(CategoryBreakdownList, { props: { categories: [food, home] } })
+    const rows = wrapper.findAll('li')
+    // Largest commitment first: Moradia reaches 700, Alimentação 120
+    expect(rows[0]!.text()).toContain('Moradia')
+    expect(rows[0]!.text()).toContain('previsto')
+    expect(rows[0]!.text()).toContain('1 prevista')
+    expect(rows[1]!.text()).toMatch(/3 transações · \+R\$\s30,00 previsto/)
+    expect(rows[1]!.findAll('.opacity-40')).toHaveLength(1)
+    // Elsewhere (Visão Geral) there is no forecast part
+    expect(mount(CategoryBreakdownList, { props: { categories: [category] } }).find('.opacity-40').exists()).toBe(false)
+  })
+
+  it('lists the forecasts with the category when asked, marked as such', async () => {
+    vi.mocked(financeApi.categoryTransactions).mockResolvedValue(response([{ ...shared, id: 'rent', status: 'pending', transaction_date: '2026-10-30' } as Transaction]))
+    const wrapper = mountSheet({ includePending: true, category: { ...category, pending: 700, pending_count: 1 } })
+    await flushPromises()
+    expect(financeApi.categoryTransactions).toHaveBeenCalledWith({ year: 2026, month: 10, category_id: 'food', type: 'expense', page: 1, status: 'all' })
+    expect(wrapper.get('li').text()).toContain('Previsto · 30 out')
+    expect(wrapper.text()).toContain('previsto')
+    expect(wrapper.text()).toContain('Transações confirmadas e previstas.')
     wrapper.unmount()
   })
 })
