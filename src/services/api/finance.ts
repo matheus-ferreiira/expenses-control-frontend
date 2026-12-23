@@ -8,6 +8,7 @@ import type {
   Budget,
   CardOverview,
   CardStatementDetail,
+  BalanceProjection,
   HistoricalBalance,
   CreditCard,
   CreateBudgetDTO,
@@ -251,6 +252,14 @@ export const financeApi = {
         API_ENDPOINTS.FINANCE.BALANCE_HISTORICAL,
         { params: { year, month } },
       )
+      .then(unwrap),
+
+  /** Saldo no fim deste mês e dos próximos (padrão 6), só com o agendado e com o dia a dia do orçamento */
+  getBalanceProjection: (months?: number) =>
+    client
+      .get<ApiResponse<BalanceProjection>>(API_ENDPOINTS.FINANCE.BALANCE_PROJECTION, {
+        params: months ? { months } : undefined,
+      })
       .then(unwrap),
 
   reports: (params?: { month?: string; year?: number }) =>

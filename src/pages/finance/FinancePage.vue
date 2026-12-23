@@ -9,6 +9,7 @@ import CategoryBreakdownList from '@/features/finance/components/CategoryBreakdo
 import CategoryTransactionsSheet from '@/features/finance/components/CategoryTransactionsSheet.vue'
 import PendingThisWeekCard from '@/features/finance/components/PendingThisWeekCard.vue'
 import BankReviewCard from '@/features/finance/components/BankReviewCard.vue'
+import UpcomingMonthsCard from '@/features/finance/components/UpcomingMonthsCard.vue'
 import FinanceSubNav from '@/features/finance/components/FinanceSubNav.vue'
 import TransactionList from '@/features/finance/components/TransactionList.vue'
 import TransactionFormDialog, { type TransactionPrefill } from '@/features/finance/components/TransactionFormDialog.vue'
@@ -109,6 +110,7 @@ function handleQuickConfirm(t: Transaction) {
 
 /** Card "Pendentes da semana" confirmou algo — recarrega saldos, resumo e lista */
 async function onWeeklyPendingConfirmed() {
+  upcomingMonths.value?.reload()
   await Promise.all([store.fetchAll(), loadTransactions(), loadCurrentMonthSummary(), loadCardOverviews()])
 }
 
@@ -186,6 +188,13 @@ const {
   computed(() => filterState.month.value),
 )
 
+// "Próximos meses": recarregado junto com o Saldo; tocar num mês abre esse mês aqui
+const upcomingMonths = ref<InstanceType<typeof UpcomingMonthsCard> | null>(null)
+function openUpcomingMonth(month: string) {
+  filterState.month.value = month
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 const unverifiedAccountNames = computed(() =>
   unverifiedAccountIds.value
     .map((id) => store.accounts.find((a) => a.id === id)?.name)
@@ -230,12 +239,14 @@ function openCardStatement(card: CreditCard, cycle?: string) {
 }
 
 async function onStatementPaid() {
+  upcomingMonths.value?.reload()
   await Promise.all([loadCardOverviews(), loadTransactions(), loadCurrentMonthSummary(), store.fetchAccounts(), reloadHistoricalBalance()])
 }
 
 // Lançamentos feitos em qualquer tela (inclusive pelo "+" global) atualizam totais e cartões
 watch(() => store.transactionsVersion, () => {
   loadCurrentMonthSummary()
+  upcomingMonths.value?.reload()
   loadCardOverviews()
   reloadHistoricalBalance()
 })
@@ -734,6 +745,8 @@ onMounted(async () => {
         />
       </template>
 
+      <!-- Próximos meses: saldo no fim deste mês e dos seguintes, só o fixo e com o dia a dia do orçamento -->
+      <UpcomingMonthsCard v-if="monthMode === 'current'" ref="upcomingMonths" @select="openUpcomingMonth" />
 
       <!-- Categorias do mês selecionado (mesma base do relatório mensal) -->
       <CategoryBreakdownList

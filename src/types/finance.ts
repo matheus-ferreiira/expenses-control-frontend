@@ -344,6 +344,25 @@ export interface CardStatementDue {
   remaining_cents: number
 }
 
+/** Uma linha de "Próximos meses" na Visão Geral (`GET /finance/balance/projection`) */
+export interface BalanceProjectionMonth {
+  /** AAAA-MM */
+  month: string
+  /** Fim do mês só com o que está lançado ou agendado (o mesmo número do card Saldo naquele mês) */
+  balance: number
+  /** O que o orçamento ainda deixa gastar no mês além do que já está agendado; null sem orçamento */
+  day_to_day: number | null
+  /** `balance` menos o dia a dia de todos os meses até este; null sem orçamento */
+  balance_with_day_to_day: number | null
+  /** Mês do orçamento usado: o do próprio mês ou o último antes dele */
+  budget_month: string | null
+}
+
+export interface BalanceProjection {
+  has_budget: boolean
+  months: BalanceProjectionMonth[]
+}
+
 export interface HistoricalBalance {
   balance: number
   /** Saldo + previstos − faturas de cartão que vencem até o fim do mês */

@@ -139,6 +139,9 @@ Conceitos usados nas telas:
   `card_cycle` da API, mês de vencimento) e não tem ✓. Dentro da fatura (`CardStatementSheet`, `in-statement`) isso some.
 - **Cartões:** fatura a pagar, fatura aberta e limite livre vêm de `GET /finance/cards/{id}/overview`.
 - **Saldo no fim do mês:** `GET /finance/balance/historical` (saldo + previstos − faturas que vencem até lá).
+- **Próximos meses** (`UpcomingMonthsCard`, só no mês atual): `GET /finance/balance/projection`. "Só o fixo" é o saldo
+  no fim de cada mês (o mesmo do card Saldo); "Com o dia a dia" também tira a sobra do Orçamento por categoria depois do
+  que já está agendado. Os números vêm prontos; tocar num mês muda o mês da Visão Geral.
 - **Bancos conectados:** cópia do que o banco informa via Pluggy/MeuPluggy (`services/api/bankConnections.ts`,
   `types/bankConnections.ts`). Cada conta do banco é ligada a uma conta/cartão do app; o que falta aparece em
   **A lançar** com sugestão e só entra no app quando o usuário aprova (card "Do banco" na Visão Geral). O widget

@@ -43,6 +43,16 @@ describe('Finanças', () => {
     cy.contains('Valem para a lista de transações do mês.').should('be.visible')
   })
 
+  it('Visão Geral: "Próximos meses" abre o mês tocado', () => {
+    visit('/finance')
+    cy.contains('div.bg-card', 'Próximos meses', { timeout: 20000 })
+      .find('li button', { timeout: 20000 })
+      .should('have.length', 6)
+      .eq(1)
+      .click()
+    cy.contains(/^No fim de /).should('be.visible')
+  })
+
   it('Contas: arquiva e desarquiva uma conta', () => {
     const name = `E2E conta ${stamp}`
     api('POST', 'finance/accounts', { name, type: 'checking', balance: 0, currency: 'BRL', color: '#3B82F6' }).then((r) => {

@@ -152,9 +152,10 @@ Ordem dos cards da Visão Geral (mobile e coluna esquerda no desktop):
 3. **A confirmar** (só mês atual): pendentes vencidos e da semana, confirmação em 1 toque.
 4. **Do banco** (só mês atual e só quando houver): uma linha-card com quantas transações dos bancos conectados faltam no app; toque abre "A lançar" (`BankReviewCard`, número de `GET /finance/bank-connections/status`).
 5. **Cartões** em versão compacta (só mês atual): fatura a pagar, fatura aberta e limite livre.
-6. **Categorias**: toggle Despesas/Receitas, top 5 com "Ver todas".
-7. Alerta de categoria acima da meta (quando houver).
-8. **Transações** (coluna direita no desktop): busca, toggle Todas/Saídas/Entradas/A confirmar, "Filtros" (Transferências, Fixas, conta, categoria; só ícone no celular), bloco "A confirmar" aberto no topo, lista por dia.
+6. **Próximos meses** (só mês atual, `UpcomingMonthsCard`): saldo no fim deste mês e dos 5 seguintes em duas colunas, "Só o fixo" (o mesmo número do card Saldo daquele mês) e "Com o dia a dia" (também tira o que o Orçamento ainda deixa gastar), nota do cálculo com atalho para o Orçamento. Sem orçamento, uma coluna só e o convite "Definir orçamento". Tocar num mês abre esse mês na Visão Geral (volta ao topo).
+7. **Categorias**: toggle Despesas/Receitas, top 5 com "Ver todas".
+8. Alerta de categoria acima da meta (quando houver).
+9. **Transações** (coluna direita no desktop): busca, toggle Todas/Saídas/Entradas/A confirmar, "Filtros" (Transferências, Fixas, conta, categoria; só ícone no celular), bloco "A confirmar" aberto no topo, lista por dia.
 
 Ao criar uma tela nova, siga a mesma lógica: cards de resumo em cima/à esquerda, lista principal embaixo/à direita.
 Quando no celular a lista principal precisa vir **entre** os cards de resumo (Hoje: agora → o dia → dinheiro), use três
@@ -286,6 +287,7 @@ Alvos de toque de navegação têm no mínimo 44px (`min-h-[44px] min-w-[44px]`)
 - Marcar como feito: `DashboardTick` no começo da linha (bolinha de 18px num botão de 32px; feito = `bg-primary` com check, título riscado em `text-muted-foreground`). Ação secundária em texto no fim da linha ("Amanhã"): `h-8 px-3 rounded-lg bg-muted text-[12px] font-medium`.
 - Dias em sequência (`HabitDay.vue`): círculo de 32px num botão de 40px. Feito = `bg-primary` com texto preto; era para fazer = `bg-muted`; dia livre = sem fundo; fora do alcance = `opacity-40`. Hoje, se ainda falta, tem contorno `ring-2 ring-primary`.
 - Pendente se diz em texto ("A pagar · 30/12", em `text-warning`), não só por cor ou dot. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
+- Tabela curta de valores por linha ("Próximos meses"): cabeçalho de colunas `text-[11px] text-muted-foreground` com os mesmos `grid` e `-mx-2 px-2` das linhas (senão desalinha); cada linha é um botão `min-h-[44px] lg:min-h-9 rounded-md hover:bg-muted/50` com colunas de valor de largura fixa (`6rem`) alinhadas à direita e `ChevronRight :size="12"` no fim. O valor principal vai em `font-semibold` com a cor do saldo; o secundário em `text-muted-foreground` (vermelho se negativo). Falta de valor é `—`, e o `aria-label` da linha diz o que cada número é.
 - Ver mais / Ver todas: botão em largura total `py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50`.
 - Lista dentro de card com padding (`p-4`): use margem negativa para encostar nas bordas (`-mx-4 -mb-4 border-t border-border`).
 - Grupo de itens com subtotal (ex.: Disponível / Guardado em Contas): um card por grupo, cabeçalho **dentro** do card (`px-4 py-3 border-b border-border`, rótulo em caixa alta à esquerda, subtotal `text-[12px] tabular-nums text-muted-foreground` à direita).
