@@ -4,6 +4,7 @@ import { financeApi } from '@/services/api/finance'
 import type {
   BankAccount,
   Budget,
+  BudgetPlan,
   CreateBudgetDTO,
   CreateGoalDTO,
   CreditCard,
@@ -38,8 +39,10 @@ export const useFinanceStore = defineStore('finance', () => {
   const loadingTransactions = ref(false)
   const loadingCategories = ref(false)
   const loadingTags = ref(false)
-  const currentBudget = ref<Budget | null>(null)
-  const loadingBudget = ref(false)
+  /** Plano do mês pedido por último (Orçamento e limites da Visão Geral) */
+  const budgetPlan = ref<BudgetPlan | null>(null)
+  const loadingBudgetPlan = ref(false)
+  let _budgetPlanRequest = 0
   const goals = ref<FinanceGoal[]>([])
   const loadingGoals = ref(false)
   const loading = computed(
@@ -380,32 +383,31 @@ export const useFinanceStore = defineStore('finance', () => {
 
   // ── Budget ───────────────────────────────────────────────────────────────
 
-  async function fetchBudget(month: number, year: number) {
-    loadingBudget.value = true
+  /** Só a resposta do último mês pedido entra (trocar de mês rápido não mostra o plano de outro mês) */
+  async function fetchBudgetPlan(month: number, year: number) {
+    const request = ++_budgetPlanRequest
+    loadingBudgetPlan.value = true
     try {
-      currentBudget.value = await financeApi.budgets.get(month, year)
+      const plan = await financeApi.budgets.plan(month, year)
+      if (request === _budgetPlanRequest) budgetPlan.value = plan
     } catch {
-      currentBudget.value = null
+      if (request === _budgetPlanRequest) budgetPlan.value = null
     } finally {
-      loadingBudget.value = false
+      if (request === _budgetPlanRequest) loadingBudgetPlan.value = false
     }
   }
 
+  /** Gravar limites não devolve números: quem chama busca o plano de novo */
   async function createBudget(data: CreateBudgetDTO): Promise<Budget> {
-    const created = await financeApi.budgets.create(data)
-    currentBudget.value = created
-    return created
+    return financeApi.budgets.create(data)
   }
 
   async function updateBudget(id: string, data: UpdateBudgetDTO): Promise<Budget> {
-    const updated = await financeApi.budgets.update(id, data)
-    currentBudget.value = updated
-    return updated
+    return financeApi.budgets.update(id, data)
   }
 
   async function deleteBudget(id: string): Promise<void> {
     await financeApi.budgets.delete(id)
-    currentBudget.value = null
   }
 
   // ── Finance Goals ─────────────────────────────────────────────────────────
@@ -451,14 +453,15 @@ export const useFinanceStore = defineStore('finance', () => {
     transactionsMeta.value = null
     categories.value = []
     tags.value = []
-    currentBudget.value = null
+    budgetPlan.value = null
+    _budgetPlanRequest++
     goals.value = []
     loadingAccounts.value = false
     loadingCards.value = false
     loadingTransactions.value = false
     loadingCategories.value = false
     loadingTags.value = false
-    loadingBudget.value = false
+    loadingBudgetPlan.value = false
     loadingGoals.value = false
     error.value = null
     _fetchTxVersion = 0
@@ -505,9 +508,9 @@ export const useFinanceStore = defineStore('finance', () => {
     createCard,
     updateCard,
     deleteCard,
-    currentBudget,
-    loadingBudget,
-    fetchBudget,
+    budgetPlan,
+    loadingBudgetPlan,
+    fetchBudgetPlan,
     createBudget,
     updateBudget,
     deleteBudget,

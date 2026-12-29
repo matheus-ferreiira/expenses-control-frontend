@@ -190,11 +190,6 @@ const {
 
 // "Próximos meses": recarregado junto com o Saldo; tocar num mês abre esse mês aqui
 const upcomingMonths = ref<InstanceType<typeof UpcomingMonthsCard> | null>(null)
-function openUpcomingMonth(month: string) {
-  filterState.month.value = month
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
 const unverifiedAccountNames = computed(() =>
   unverifiedAccountIds.value
     .map((id) => store.accounts.find((a) => a.id === id)?.name)
@@ -246,6 +241,7 @@ async function onStatementPaid() {
 // Lançamentos feitos em qualquer tela (inclusive pelo "+" global) atualizam totais e cartões
 watch(() => store.transactionsVersion, () => {
   loadCurrentMonthSummary()
+  loadBudgetPlan()
   upcomingMonths.value?.reload()
   loadCardOverviews()
   reloadHistoricalBalance()
@@ -262,69 +258,16 @@ function openBalanceSheet(title: string, amount: number) {
   balanceSheetOpen.value = true
 }
 
-const spentByCategory = computed(() => {
-  const spent = new Map<string, number>()
-  for (const c of currentMonthSummary.value?.expenses_by_category ?? []) {
-    if (c.category_id) spent.set(c.category_id, c.total)
-  }
-  return spent
+// The viewed month's plan, when the store holds that month (it keeps the last one fetched)
+const viewedPlan = computed(() => {
+  const plan = store.budgetPlan
+  return plan && plan.month === filterState.month.value ? plan : null
 })
 
-// Grouped categories panel:
-// Group A — categories WITH monthly_limit (always shown, even R$0 spent)
-// Group B — categories with spending but NO monthly_limit (show with "Definir meta" CTA)
-type CategoryEntry = {
-  id: string; name: string; color: string; icon: string | null
-  total: number; monthlyLimit: number | null
-  percent: number; budgetPercent: number | null
-}
-
-const categoriesWithMeta = computed<CategoryEntry[]>(() =>
-  store.categories
-    .filter((c) => c.type === 'expense' && c.monthly_limit != null && c.monthly_limit > 0)
-    .map((c) => {
-      const total = spentByCategory.value.get(c.id) ?? 0
-      return {
-        id: c.id, name: c.name, color: c.color, icon: c.icon ?? null,
-        total, monthlyLimit: c.monthly_limit,
-        percent: expenses.value > 0 ? Math.round((total / expenses.value) * 100) : 0,
-        budgetPercent: Math.min(150, Math.round((total / c.monthly_limit!) * 100)),
-      }
-    })
-    .sort((a, b) => b.budgetPercent! - a.budgetPercent!),
-)
-
-const categoriesWithoutMeta = computed<CategoryEntry[]>(() =>
-  (currentMonthSummary.value?.expenses_by_category ?? [])
-    .filter((c) => c.category_id && !store.categories.find((s) => s.id === c.category_id)?.monthly_limit)
-    .map((c) => {
-      const storeCat = store.categories.find((s) => s.id === c.category_id)
-      return {
-        id: c.category_id!, name: c.category, color: c.color, icon: storeCat?.icon ?? null,
-        total: c.total, monthlyLimit: null,
-        percent: expenses.value > 0 ? Math.round((c.total / expenses.value) * 100) : 0,
-        budgetPercent: null,
-      }
-    })
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 5),
-)
-// Keep for backward-compat references (exceededCategory alert)
-const topCategories = computed<CategoryEntry[]>(() => [
-  ...categoriesWithMeta.value,
-  ...categoriesWithoutMeta.value,
-])
-
-// The viewed month's budget base, when there is one. Without it the card compares with the month's
-// expected income (received + still to receive), never with what was received so far.
-const budgetBase = computed(() => {
-  // The store keeps the last fetched budget: use it only when it is the viewed month's
-  const budget = store.currentBudget
+function loadBudgetPlan() {
   const [y, m] = filterState.month.value.split('-').map(Number)
-  if (!budget || budget.year !== y || budget.month !== m) return null
-  const base = Number(budget.base_amount)
-  return base > 0 ? base : null
-})
+  return store.fetchBudgetPlan(m!, y!)
+}
 
 
 // ── Filter chips (fusão da antiga tela Transações) ──────────────────────────
@@ -499,11 +442,13 @@ const expenseComparison = computed(() => {
   return { label: c.label, delta: Math.round((expenses.value - c.expenses) * 100) / 100 }
 })
 
-// ── First exceeded category (for alert banner) ────────────────────────────
-// Exceeded only when spending goes past the limit: reaching it exactly is on budget (same rule as the backend)
-const exceededCategory = computed(() =>
-  topCategories.value.find((c) => c.monthlyLimit != null && c.total > c.monthlyLimit) ?? null
-)
+// ── First day-to-day limit passed (alert banner) ─────────────────────────────
+// From the month's plan: fixed bills never count against a limit, and reaching it exactly is on budget
+const exceededCategory = computed(() => {
+  const item = viewedPlan.value?.day_to_day.items.find((i) => i.status === 'exceeded')
+  if (!item) return null
+  return { name: item.category_name ?? 'Categoria', over: Math.round((item.spent + item.scheduled - item.amount) * 100) / 100 }
+})
 
 // ── Pagination ───────────────────────────────────────────────────────────────
 
@@ -536,9 +481,8 @@ watch(() => filterState.month.value, () => {
   loadTransactions()
   loadCurrentMonthSummary()
   loadComparison()
-  // Budget of the viewed month drives the budget bar base
-  const [y, m] = filterState.month.value.split('-').map(Number)
-  store.fetchBudget(m!, y!)
+  // The viewed month's plan says whether a day-to-day limit was passed
+  loadBudgetPlan()
 })
 watch(() => filterState.quickFilter.value, () => loadTransactions())
 watch(() => filterState.category_id.value, () => loadTransactions())
@@ -593,13 +537,12 @@ onMounted(async () => {
   if (typeof route.query.account_id === 'string' && route.query.account_id) {
     filterState.setAccountId(route.query.account_id)
   }
-  const [viewedYear, viewedMonth] = filterState.month.value.split('-').map(Number)
   await Promise.all([
     store.fetchAll().then(loadCardOverviews),
     loadTransactions(),
     loadCurrentMonthSummary(),
     loadComparison(),
-    store.fetchBudget(viewedMonth!, viewedYear!),
+    loadBudgetPlan(),
     store.fetchGoals(),
   ])
 })
@@ -645,7 +588,6 @@ onMounted(async () => {
         :pending-expenses="pendingExpenses"
         :saved="saved"
         :pending-saved="pendingSaved"
-        :budget-base="budgetBase"
         :comparison="expenseComparison"
         :loading="!currentMonthSummary"
         @prev="filterState.prevMonth()"
@@ -745,8 +687,8 @@ onMounted(async () => {
         />
       </template>
 
-      <!-- Próximos meses: saldo no fim deste mês e dos seguintes, só o fixo e com o dia a dia do orçamento -->
-      <UpcomingMonthsCard v-if="monthMode === 'current'" ref="upcomingMonths" @select="openUpcomingMonth" />
+      <!-- Próximos meses: saldo no fim deste mês e dos seguintes, com tudo (fixo, faturas e o dia a dia do orçamento) -->
+      <UpcomingMonthsCard v-if="monthMode === 'current'" ref="upcomingMonths" />
 
       <!-- Categorias do mês selecionado (mesma base do relatório mensal) -->
       <CategoryBreakdownList
@@ -785,7 +727,7 @@ onMounted(async () => {
       <AlertTriangle :size="14" class="text-destructive shrink-0" aria-hidden="true" />
       <p class="text-[12px] text-destructive font-medium leading-snug">
         <span class="font-semibold">{{ exceededCategory.name }}</span>
-        ultrapassou a meta em {{ formatCurrency(exceededCategory.total - (exceededCategory.monthlyLimit ?? 0)) }}
+        passou do limite do dia a dia em {{ formatCurrency(exceededCategory.over) }}
       </p>
     </div>
     </div>

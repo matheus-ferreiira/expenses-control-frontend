@@ -147,14 +147,14 @@ AppPageContainer            px-4 md:px-6 py-4 md:py-8
 
 Ordem dos cards da Visão Geral (mobile e coluna esquerda no desktop):
 
-1. **Card do mês** (`MonthSummaryCard`): navegação de mês, modo do mês, 3 colunas (entrou · saiu · sobrou), resultado previsto, barra contra orçamento/receita prevista, status, comparação com o mês anterior, guardado no mês.
+1. **Card do mês** (`MonthSummaryCard`): navegação de mês, modo do mês, 3 colunas (entrou · saiu · sobrou), resultado previsto, barra contra a receita prevista (o mesmo "Entra" do Orçamento), status, comparação com o mês anterior, guardado no mês.
 2. **Saldo** (mês atual e futuros): "Nas contas" e "No fim do mês", faturas descontadas, guardado, nota de cálculo, aviso de contas não conferidas.
 3. **A confirmar** (só mês atual): pendentes vencidos e da semana, confirmação em 1 toque.
 4. **Do banco** (só mês atual e só quando houver): uma linha-card com quantas transações dos bancos conectados faltam no app; toque abre "A lançar" (`BankReviewCard`, número de `GET /finance/bank-connections/status`).
 5. **Cartões** em versão compacta (só mês atual): fatura a pagar, fatura aberta e limite livre.
-6. **Próximos meses** (só mês atual, `UpcomingMonthsCard`): saldo no fim deste mês e dos 5 seguintes em duas colunas, "Só o fixo" (o mesmo número do card Saldo daquele mês) e "Com o dia a dia" (também tira o que o Orçamento ainda deixa gastar), nota do cálculo com atalho para o Orçamento. Sem orçamento, uma coluna só e o convite "Definir orçamento". Tocar num mês abre esse mês na Visão Geral (volta ao topo).
+6. **Próximos meses** (só mês atual, `UpcomingMonthsCard`): um número por mês, "Nas contas" no fim deste mês e dos 5 seguintes, com tudo (agendado, faturas do cartão e o dia a dia do Orçamento; sem orçamento, só o agendado e o convite "Definir orçamento"). Nota do cálculo com atalho para o Orçamento. Tocar num mês abre o Orçamento daquele mês (`/finance/budget?month=AAAA-MM`).
 7. **Categorias**: toggle Despesas/Receitas, top 5 com "Ver todas".
-8. Alerta de categoria acima da meta (quando houver).
+8. Alerta de limite do dia a dia passado (quando houver), lido do plano do mês (`GET /finance/budgets/plan`): contas fixas nunca contam contra um limite.
 9. **Transações** (coluna direita no desktop): busca, toggle Todas/Saídas/Entradas/A confirmar, "Filtros" (Transferências, Fixas, conta, categoria; só ícone no celular), bloco "A confirmar" aberto no topo, lista por dia.
 
 Ao criar uma tela nova, siga a mesma lógica: cards de resumo em cima/à esquerda, lista principal embaixo/à direita.
@@ -287,7 +287,7 @@ Alvos de toque de navegação têm no mínimo 44px (`min-h-[44px] min-w-[44px]`)
 - Marcar como feito: `DashboardTick` no começo da linha (bolinha de 18px num botão de 32px; feito = `bg-primary` com check, título riscado em `text-muted-foreground`). Ação secundária em texto no fim da linha ("Amanhã"): `h-8 px-3 rounded-lg bg-muted text-[12px] font-medium`.
 - Dias em sequência (`HabitDay.vue`): círculo de 32px num botão de 40px. Feito = `bg-primary` com texto preto; era para fazer = `bg-muted`; dia livre = sem fundo; fora do alcance = `opacity-40`. Hoje, se ainda falta, tem contorno `ring-2 ring-primary`.
 - Pendente se diz em texto ("A pagar · 30/12", em `text-warning`), não só por cor ou dot. Parcela: badge `h-4 px-1.5 rounded text-[10px] bg-muted`.
-- Tabela curta de valores por linha ("Próximos meses"): cabeçalho de colunas `text-[11px] text-muted-foreground` com os mesmos `grid` e `-mx-2 px-2` das linhas (senão desalinha); cada linha é um botão `min-h-[44px] lg:min-h-9 rounded-md hover:bg-muted/50` com colunas de valor de largura fixa (`6rem`) alinhadas à direita e `ChevronRight :size="12"` no fim. O valor principal vai em `font-semibold` com a cor do saldo; o secundário em `text-muted-foreground` (vermelho se negativo). Falta de valor é `—`, e o `aria-label` da linha diz o que cada número é.
+- Tabela curta de valores por linha ("Próximos meses"): cabeçalho de colunas `text-[11px] text-muted-foreground` com os mesmos `grid` e `-mx-2 px-2` das linhas (senão desalinha); cada linha é um botão `min-h-[44px] lg:min-h-9 rounded-md hover:bg-muted/50` com colunas de valor de largura fixa (`8rem`) alinhadas à direita e `ChevronRight :size="12"` no fim. Prefira um valor por linha (dois números parecidos lado a lado confundem); ele vai em `font-semibold` com a cor do saldo. Falta de valor é `—`, e o `aria-label` da linha diz o que o número é e para onde o toque leva.
 - Ver mais / Ver todas: botão em largura total `py-2.5 text-[12px] font-medium text-primary hover:bg-muted/50`.
 - Lista dentro de card com padding (`p-4`): use margem negativa para encostar nas bordas (`-mx-4 -mb-4 border-t border-border`).
 - Grupo de itens com subtotal (ex.: Disponível / Guardado em Contas): um card por grupo, cabeçalho **dentro** do card (`px-4 py-3 border-b border-border`, rótulo em caixa alta à esquerda, subtotal `text-[12px] tabular-nums text-muted-foreground` à direita).
@@ -379,7 +379,7 @@ Rodapé de formulário: `h-11 rounded-lg text-[14px] font-medium`, Cancelar `bg-
 | Visão Geral (`FinancePage.vue`) | Referência |
 | Contas (`AccountsPage.vue`) | No padrão (2026-10-29) |
 | Cartões (`CardsPage.vue`) | No padrão (2026-10-29) |
-| Orçamento (`BudgetPage.vue`) | No padrão (2026-10-29) |
+| Orçamento (`BudgetPage.vue`) | Refeito em 2026-12-29 como um plano só (`GET /finance/budgets/plan`): à esquerda o mês (`BudgetPlanSummary`: Entra, Contas fixas, Dia a dia, Fora do orçamento quando houver, Sobra em destaque com "já guardado" e barra "Já saiu"); à direita os cards Dia a dia (limites com barra, parte a pagar em `opacity-40`), Contas fixas (do agendado, com a data, a conta e "Pago"/"A pagar"/"No cartão"), Entra, Fora do orçamento e Metas. "Limites" abre `BudgetConfigSheet`, que mostra ao vivo entra − fixas − limites = sobra. Sem valor base |
 | Metas (`GoalsPage.vue`) | No padrão (2026-10-29) |
 | Bancos conectados (`BankConnectionsPage.vue`) | No padrão desde a criação (2026-11-17): resumo "No banco" (com atalho "a lançar") + "Como conectar" à esquerda, um card por banco com linhas de conta à direita; transações da conta e "Ligar ao app" em bottom sheet |
 | A lançar (`BankReviewPage.vue`) | No padrão desde a criação (2026-11-17): resumo com o botão "Lançar N marcadas" à esquerda, lista por dia à direita com seleção (quadrado `bg-primary` marcado), edição do item em bottom sheet (toggle segmentado do tipo, chips de categoria, "Minha parte" na despesa dividida) |

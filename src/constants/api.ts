@@ -60,6 +60,7 @@ export const API_ENDPOINTS = {
     BUDGETS: `${API_BASE}/finance/budgets`,
     BUDGET_DETAIL: (id: string) => `${API_BASE}/finance/budgets/${id}`,
     BUDGET_PREVIOUS: `${API_BASE}/finance/budgets/previous`,
+    BUDGET_PLAN: `${API_BASE}/finance/budgets/plan`,
     FINANCE_GOALS: `${API_BASE}/finance/goals`,
     FINANCE_GOAL_DETAIL: (id: string) => `${API_BASE}/finance/goals/${id}`,
     FINANCE_GOAL_COMPLETE: (id: string) => `${API_BASE}/finance/goals/${id}/complete`,

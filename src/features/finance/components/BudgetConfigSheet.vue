@@ -1,138 +1,65 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+/**
+ * Limites do dia a dia do mês. O que entra e as contas fixas vêm do plano (já agendados): aqui só se decide quanto
+ * cada categoria pode gastar além deles, vendo na hora quanto sobra.
+ */
+import { computed, ref, watch } from 'vue'
 import { Sheet, SheetContent } from '@ui/sheet'
 import { ArrowLeft, Loader2, Plus, X } from 'lucide-vue-next'
 import { isAxiosError } from 'axios'
 import { findIcon } from '@/lib/icons'
-import { formatPercent } from '@/utils/currency'
+import { formatCurrency } from '@/utils/currency'
 import { useToast } from '@/composables/useToast'
 import { useFinanceStore } from '@/stores/finance'
-import type { Budget, BudgetItem } from '@/types/finance'
+import type { BudgetItemInput } from '@/types/finance'
 import BudgetItemSheet from './BudgetItemSheet.vue'
 
 const props = defineProps<{
   open: boolean
   month: number
   year: number
-  budget: Budget | null
+  /** Orçamento já gravado do mês (null: ainda não tem) */
+  budgetId: string | null
+  /** Limites atuais */
+  limits: BudgetItemInput[]
+  /** Entra no mês (receitas agendadas e recebidas) */
+  income: number
+  /** Contas fixas do mês */
+  fixed: number
+  fixedByCategory: Record<string, number>
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  saved: [budget: Budget]
+  saved: []
 }>()
 
 const store = useFinanceStore()
 const toast = useToast()
 
-const baseAmountInputRef = ref<HTMLInputElement | null>(null)
-const baseAmountRaw = ref('')
-const items = ref<Array<{ category_id: string; amount: number; percentage: number }>>([])
+const items = ref<BudgetItemInput[]>([])
 const submitting = ref(false)
 const itemSheetOpen = ref(false)
 const editingItemIdx = ref<number | null>(null)
 
-const editingItem = computed<BudgetItem | null>(() => {
-  if (editingItemIdx.value === null) return null
-  const item = items.value[editingItemIdx.value]
-  if (!item) return null
-  const cat = store.categories.find((c) => c.id === item.category_id)
-  return {
-    id: '',
-    category_id: item.category_id,
-    category_name: cat?.name ?? null,
-    category_color: cat?.color ?? null,
-    category_icon: cat?.icon ?? null,
-    amount: item.amount,
-    percentage: item.percentage,
-    spent: 0,
-    spent_percentage: 0,
-    remaining: item.amount,
-    status: 'on_track',
-  }
-})
-
-const usedCategoryIds = computed(() => items.value.map((i) => i.category_id))
-
-const baseAmount = computed(() => {
-  const v = parseFloat(baseAmountRaw.value.replace(',', '.'))
-  return isNaN(v) ? 0 : v
-})
-
-// Soma das % dos itens (derivada de amount/baseAmount)
-const itemsPercentageTotal = computed(() => {
-  if (baseAmount.value <= 0) return 0
-  return items.value.reduce((sum, i) => sum + (i.amount / baseAmount.value) * 100, 0)
-})
-
-// Soma das % das metas ativas (do store)
-const goalsPercentageTotal = computed(() => {
-  if (baseAmount.value <= 0) return 0
-  return store.goals
-    .filter((g) => g.status === 'active' && g.monthly_contribution > 0)
-    .reduce((sum, g) => sum + (g.monthly_contribution / baseAmount.value) * 100, 0)
-})
-
-const totalAllocatedPercentage = computed(() =>
-  Math.round((itemsPercentageTotal.value + goalsPercentageTotal.value) * 100) / 100,
-)
-
-const percentageOverflowError = computed(() =>
-  totalAllocatedPercentage.value > 100
-    ? `Total alocado excede 100% do valor base (${formatPercent(totalAllocatedPercentage.value)}). Reduza os limites antes de salvar.`
-    : null,
-)
-
-const isFormValid = computed(() => baseAmount.value > 0 && !percentageOverflowError.value)
-
-function formatAmount(raw: string): string {
-  const digits = raw.replace(/\D/g, '')
-  if (!digits) return ''
-  const cents = parseInt(digits, 10)
-  return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-function onBaseAmountInput(e: Event) {
-  const raw = (e.target as HTMLInputElement).value
-  const digits = raw.replace(/\D/g, '')
-  baseAmountRaw.value = digits ? (parseInt(digits, 10) / 100).toFixed(2).replace('.', ',') : ''
-  ;(e.target as HTMLInputElement).value = formatAmount(digits)
-}
-
-function onBaseAmountFocus(e: Event) {
-  const input = e.target as HTMLInputElement
-  setTimeout(() => input.setSelectionRange(input.value.length, input.value.length), 0)
-}
-
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) {
-      if (props.budget) {
-        baseAmountRaw.value = Number(props.budget.base_amount).toFixed(2).replace('.', ',')
-        items.value = props.budget.items.map((i) => ({
-          category_id: i.category_id,
-          amount: i.amount,
-          percentage: i.percentage,
-        }))
-      } else {
-        baseAmountRaw.value = ''
-        items.value = []
-      }
-      nextTick(() => {
-        if (baseAmountInputRef.value && baseAmountRaw.value) {
-          baseAmountInputRef.value.value = formatAmount(
-            String(Math.round(parseFloat(baseAmountRaw.value.replace(',', '.')) * 100)),
-          )
-        } else if (baseAmountInputRef.value) {
-          baseAmountInputRef.value.value = ''
-        }
-      })
-    }
+    if (isOpen) items.value = props.limits.map((i) => ({ category_id: i.category_id, amount: Number(i.amount) }))
   },
 )
 
-function getCategoryById(id: string) {
+const editingItem = computed<BudgetItemInput | null>(() =>
+  editingItemIdx.value === null ? null : (items.value[editingItemIdx.value] ?? null),
+)
+const usedCategoryIds = computed(() => items.value.map((i) => i.category_id))
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+const afterFixed = computed(() => round2(props.income - props.fixed))
+const limitsTotal = computed(() => round2(items.value.reduce((sum, i) => sum + i.amount, 0)))
+const leftover = computed(() => round2(afterFixed.value - limitsTotal.value))
+
+function category(id: string) {
   return store.categories.find((c) => c.id === id)
 }
 
@@ -146,11 +73,7 @@ function openEditItem(idx: number) {
   itemSheetOpen.value = true
 }
 
-function removeItem(idx: number) {
-  items.value.splice(idx, 1)
-}
-
-function onItemConfirm(item: { category_id: string; amount: number; percentage: number }) {
+function onItemConfirm(item: BudgetItemInput) {
   if (editingItemIdx.value !== null) {
     items.value[editingItemIdx.value] = item
     editingItemIdx.value = null
@@ -164,39 +87,22 @@ function close() {
 }
 
 async function submit() {
-  if (!isFormValid.value || submitting.value) return
+  if (submitting.value) return
   submitting.value = true
   try {
-    const payload = {
-      month: props.month,
-      year: props.year,
-      base_amount: baseAmount.value,
-      items: items.value,
-    }
-
-    let saved: Budget
-    if (props.budget) {
-      saved = await store.updateBudget(props.budget.id, payload)
+    if (props.budgetId) {
+      await store.updateBudget(props.budgetId, { items: items.value })
       toast.success('Orçamento atualizado')
     } else {
-      saved = await store.createBudget(payload)
+      await store.createBudget({ month: props.month, year: props.year, items: items.value })
       toast.success('Orçamento criado')
     }
-    emit('saved', saved)
+    emit('saved')
     close()
   } catch (err: unknown) {
-    if (isAxiosError(err) && err.response?.status === 422) {
-      const errors = err.response.data?.errors ?? {}
-      const itemsError = errors['items']
-      if (itemsError) {
-        const msg = Array.isArray(itemsError) ? itemsError[0] : itemsError
-        toast.error(String(msg))
-      } else {
-        toast.error('Verifique os campos do formulário')
-      }
-    } else {
-      toast.error('Erro ao salvar orçamento')
-    }
+    const errors = isAxiosError(err) && err.response?.status === 422 ? (err.response.data?.errors ?? {}) : null
+    const first = errors ? Object.values(errors)[0] : null
+    toast.error(first ? String(Array.isArray(first) ? first[0] : first) : 'Erro ao salvar orçamento')
   } finally {
     submitting.value = false
   }
@@ -209,108 +115,84 @@ async function submit() {
       side="bottom"
       class="rounded-t-2xl border-t-2 border-primary bg-background p-0 max-h-[92vh] flex flex-col [&>button]:hidden"
     >
-      <!-- Drag handle -->
       <div class="mx-auto mt-3 mb-0 h-1 w-10 rounded-full bg-border shrink-0" />
 
-      <!-- Header -->
       <div class="flex items-center gap-2 px-4 pt-3 pb-4 border-b border-border shrink-0">
         <button
           type="button"
           class="p-1.5 rounded-lg hover:bg-card text-muted-foreground transition-colors"
+          aria-label="Voltar"
           @click="close"
         >
           <ArrowLeft :size="18" aria-hidden="true" />
         </button>
-        <h3 class="text-[15px] font-semibold leading-none">
-          {{ budget ? 'Editar orçamento' : 'Configurar orçamento' }}
-        </h3>
+        <h3 class="text-[15px] font-semibold leading-none">Limites do dia a dia</h3>
       </div>
 
-      <!-- Scrollable body -->
       <div class="flex-1 overflow-y-auto px-4 py-5 space-y-5">
-
-        <!-- Valor base -->
-        <div>
-          <p class="text-[11px] font-medium uppercase tracking-widest text-muted-foreground mb-2">
-            Valor base (R$) <span class="text-destructive">*</span>
-          </p>
-          <div class="flex items-center gap-2 h-10 px-3 rounded-lg bg-card focus-within: transition-colors">
-            <span class="text-[12px] text-muted-foreground shrink-0">R$</span>
-            <input
-              ref="baseAmountInputRef"
-              type="text"
-              inputmode="numeric"
-              placeholder="0,00"
-              class="flex-1 bg-transparent text-[13px] text-foreground outline-none tabular-nums placeholder:text-muted-foreground"
-              @input="onBaseAmountInput"
-              @focus="onBaseAmountFocus"
-            />
+        <!-- O que já está decidido pelo que está agendado -->
+        <div class="rounded-md bg-muted px-3 py-2 space-y-1 text-[12px]">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted-foreground">Entra no mês</span>
+            <span class="tabular-nums font-medium text-success whitespace-nowrap">{{ formatCurrency(income) }}</span>
           </div>
-          <p class="text-[11px] text-muted-foreground mt-1">
-            Ex: seu salário ou renda mensal
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted-foreground">Contas fixas</span>
+            <span class="tabular-nums font-medium whitespace-nowrap">−{{ formatCurrency(fixed) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3 border-t border-border pt-1">
+            <span class="text-foreground">Para o dia a dia e para guardar</span>
+            <span class="tabular-nums font-semibold whitespace-nowrap" :class="afterFixed < 0 ? 'text-destructive' : 'text-foreground'">
+              {{ formatCurrency(afterFixed) }}
+            </span>
+          </div>
+          <p v-if="income === 0" class="text-warning leading-snug pt-1">
+            Nada entra neste mês. Cadastre seu salário como receita fixa para o orçamento saber quanto entra.
           </p>
         </div>
 
-        <!-- Itens do orçamento -->
         <div>
-          <p class="text-[11px] font-medium uppercase tracking-widest text-muted-foreground mb-3">
-            Categorias com limite
-          </p>
+          <p class="text-[11px] font-medium uppercase tracking-widest text-muted-foreground mb-3">Categorias com limite</p>
 
-          <!-- Lista de itens -->
           <div v-if="items.length > 0" class="space-y-1.5 mb-3">
             <div
               v-for="(item, idx) in items"
               :key="item.category_id"
-              class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-card "
+              class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-card"
             >
               <span
                 class="size-9 rounded-lg flex items-center justify-center shrink-0"
-                :style="{ background: (getCategoryById(item.category_id)?.color ?? '#888') + '20' }"
+                :style="{ background: (category(item.category_id)?.color ?? '#888888') + '26', color: category(item.category_id)?.color ?? '#888888' }"
               >
                 <component
-                  v-if="getCategoryById(item.category_id)?.icon && findIcon(getCategoryById(item.category_id)!.icon!)"
-                  :is="findIcon(getCategoryById(item.category_id)!.icon!)!.component"
+                  v-if="category(item.category_id)?.icon && findIcon(category(item.category_id)!.icon!)"
+                  :is="findIcon(category(item.category_id)!.icon!)!.component"
                   :size="18"
-                  :style="{ color: getCategoryById(item.category_id)?.color ?? '#888' }"
+                  aria-hidden="true"
                 />
-                <span v-else class="text-[12px] font-bold" :style="{ color: getCategoryById(item.category_id)?.color ?? '#888' }">
-                  {{ getCategoryById(item.category_id)?.name?.charAt(0) ?? '?' }}
-                </span>
+                <span v-else class="text-[12px] font-bold">{{ category(item.category_id)?.name?.charAt(0) ?? '?' }}</span>
               </span>
-
               <div class="flex-1 min-w-0">
-                <p class="text-[13px] font-medium text-foreground truncate">
-                  {{ getCategoryById(item.category_id)?.name ?? item.category_id }}
-                </p>
-                <p class="text-[11px] text-muted-foreground tabular-nums">
-                  R$ {{ item.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
-                  · {{ formatPercent(baseAmount > 0 ? (item.amount / baseAmount) * 100 : 0) }}
-                </p>
+                <p class="text-[13px] font-medium text-foreground truncate">{{ category(item.category_id)?.name ?? 'Categoria' }}</p>
+                <p class="text-[11px] text-muted-foreground tabular-nums">{{ formatCurrency(item.amount) }} por mês</p>
               </div>
-
               <button
                 type="button"
-                class="size-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+                class="h-8 px-2 rounded-lg text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                 @click="openEditItem(idx)"
               >
-                <span class="text-[11px]">Editar</span>
+                Editar
               </button>
-
               <button
                 type="button"
                 class="size-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-muted transition-colors shrink-0"
-                @click="removeItem(idx)"
+                :aria-label="`Tirar ${category(item.category_id)?.name ?? 'categoria'}`"
+                @click="items.splice(idx, 1)"
               >
                 <X :size="14" aria-hidden="true" />
               </button>
             </div>
           </div>
-
-          <!-- Erro de % inline -->
-          <p v-if="percentageOverflowError" class="text-[12px] text-destructive mb-2 leading-snug">
-            {{ percentageOverflowError }}
-          </p>
 
           <button
             type="button"
@@ -322,48 +204,24 @@ async function submit() {
           </button>
         </div>
 
-        <!-- Resumo de alocação -->
-        <div v-if="baseAmount > 0 && (items.length > 0 || store.goals.some(g => g.status === 'active' && g.monthly_contribution > 0))">
-          <p class="text-[11px] font-medium uppercase tracking-widest text-muted-foreground mb-2">
-            Resumo da alocação
-          </p>
-          <div class="bg-card rounded-lg px-3 py-2.5 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[12px] text-muted-foreground">Categorias</span>
-              <span class="text-[12px] tabular-nums text-foreground">
-                {{ formatPercent(itemsPercentageTotal) }}
-              </span>
-            </div>
-            <div
-              v-if="store.goals.some(g => g.status === 'active' && g.monthly_contribution > 0)"
-              class="flex items-center justify-between"
-            >
-              <span class="text-[12px] text-muted-foreground">Metas</span>
-              <span class="text-[12px] tabular-nums text-foreground">
-                {{ formatPercent(goalsPercentageTotal) }}
-              </span>
-            </div>
-            <div class="border-t border-border pt-1.5 flex items-center justify-between">
-              <span class="text-[12px] font-medium text-foreground">Total alocado</span>
-              <span
-                class="text-[12px] font-semibold tabular-nums"
-                :class="totalAllocatedPercentage > 100 ? 'text-destructive' : 'text-foreground'"
-              >
-                {{ formatPercent(totalAllocatedPercentage) }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-[12px] text-success">Livre</span>
-              <span class="text-[12px] tabular-nums text-success">
-                {{ formatPercent(Math.max(0, 100 - totalAllocatedPercentage)) }}
-              </span>
-            </div>
+        <!-- Resultado ao vivo -->
+        <div class="rounded-md bg-muted px-3 py-2 space-y-1 text-[12px]">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted-foreground">Dia a dia</span>
+            <span class="tabular-nums font-medium whitespace-nowrap">−{{ formatCurrency(limitsTotal) }}</span>
           </div>
+          <div class="flex items-center justify-between gap-3 border-t border-border pt-1">
+            <span class="font-medium text-foreground">Sobra</span>
+            <span class="tabular-nums font-semibold whitespace-nowrap" :class="leftover < 0 ? 'text-destructive' : 'text-success'">
+              {{ formatCurrency(leftover) }}
+            </span>
+          </div>
+          <p v-if="leftover < 0" class="text-destructive leading-snug pt-1">
+            Os limites passam do que sobra depois das contas fixas.
+          </p>
         </div>
-
       </div>
 
-      <!-- Footer -->
       <div class="px-4 pt-3 pb-8 border-t border-border shrink-0 flex gap-2">
         <button
           type="button"
@@ -376,11 +234,11 @@ async function submit() {
         <button
           type="button"
           class="flex-1 h-11 rounded-lg font-medium text-[14px] flex items-center justify-center gap-2 transition-all active:scale-[0.98] bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-          :disabled="!isFormValid || submitting"
+          :disabled="submitting"
           @click="submit"
         >
           <Loader2 v-if="submitting" :size="16" class="animate-spin" />
-          {{ budget ? 'Salvar orçamento' : 'Criar orçamento' }}
+          Salvar
         </button>
       </div>
     </SheetContent>
@@ -388,10 +246,10 @@ async function submit() {
 
   <BudgetItemSheet
     v-model:open="itemSheetOpen"
-    :base-amount="baseAmount"
     :categories="store.categories"
     :editing-item="editingItem"
     :used-category-ids="usedCategoryIds"
+    :fixed-by-category="fixedByCategory"
     @confirm="onItemConfirm"
   />
 </template>

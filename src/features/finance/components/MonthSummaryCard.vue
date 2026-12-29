@@ -20,8 +20,6 @@ const props = defineProps<{
   /** Guardado no mês: aportes em metas + o que foi para as caixinhas */
   saved: number
   pendingSaved: number
-  /** Base do orçamento do mês, quando existe */
-  budgetBase: number | null
   /** Despesas a mais (+) ou a menos (−) que o período comparado */
   comparison: { label: string; delta: number } | null
   loading: boolean
@@ -84,12 +82,9 @@ const columns = computed(() => {
   ]
 })
 
-// ── Barra: gasto contra o orçamento do mês, ou contra a receita prevista quando não há orçamento ──
-const base = computed(() => (props.budgetBase && props.budgetBase > 0 ? props.budgetBase : expectedIncome.value))
-const baseLabel = computed(() => {
-  if (props.budgetBase && props.budgetBase > 0) return 'Orçamento do mês'
-  return props.mode === 'past' ? 'Receitas do mês' : 'Receita prevista do mês'
-})
+// ── Barra: gasto contra o que entra no mês (o mesmo "Entra" do Orçamento) ──
+const base = computed(() => expectedIncome.value)
+const baseLabel = computed(() => (props.mode === 'past' ? 'Receitas do mês' : 'Receita prevista do mês'))
 /** Despesa considerada na barra: no futuro tudo é previsto; no passado, o que ficou pendente não conta */
 const barSpent = computed(() => (props.mode === 'future' ? 0 : props.expenses))
 const barPending = computed(() => (props.mode === 'past' ? 0 : props.pendingExpenses))

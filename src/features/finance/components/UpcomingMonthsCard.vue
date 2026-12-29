@@ -1,21 +1,19 @@
 <script setup lang="ts">
 /**
- * "Próximos meses" (Visão Geral, mês em andamento): quanto fica disponível no fim deste mês e dos seguintes.
- * "Só o fixo" é o mesmo número do card Saldo de cada mês; "Com o dia a dia" também tira o que o Orçamento
- * ainda deixa gastar. Tudo vem pronto de GET /finance/balance/projection.
+ * "Próximos meses" (Visão Geral, mês em andamento): quanto fica nas contas no fim deste mês e dos seguintes, com
+ * tudo — o agendado, as faturas do cartão e o dia a dia do Orçamento. Um número por mês; tocar abre o Orçamento
+ * daquele mês. Tudo vem pronto de GET /finance/balance/projection.
  */
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { ChevronRight } from 'lucide-vue-next'
 import { Skeleton } from '@ui/skeleton'
 import { financeApi } from '@/services/api/finance'
 import { formatCurrency } from '@/utils/currency'
+import { ROUTES } from '@/constants/routes'
 import type { BalanceProjection } from '@/types/finance'
 
-const emit = defineEmits<{
-  /** Mês tocado (AAAA-MM): a Visão Geral abre esse mês */
-  select: [month: string]
-}>()
+const router = useRouter()
 
 const data = ref<BalanceProjection | null>(null)
 const loading = ref(true)
@@ -48,7 +46,9 @@ const rows = computed(() =>
     const name = monthName(row.month)
     const year = row.month.slice(0, 4)
     return {
-      ...row,
+      month: row.month,
+      // Com orçamento, o dia a dia já sai do saldo; sem ele, só o que está agendado
+      value: row.balance_with_day_to_day ?? row.balance,
       name: name.charAt(0).toUpperCase() + name.slice(1),
       // O ano aparece no primeiro mês e quando vira
       year: i === 0 || all[i - 1]!.month.slice(0, 4) !== year ? year : '',
@@ -57,27 +57,10 @@ const rows = computed(() =>
   }),
 )
 
-const withDayToDay = computed(() => rows.value.some((row) => row.balance_with_day_to_day !== null))
+const withDayToDay = computed(() => (data.value?.months ?? []).some((row) => row.balance_with_day_to_day !== null))
 
-/** Exemplo do rodapé: o primeiro mês inteiro com orçamento (o mês atual só tem o que falta dele) */
-const example = computed(() => {
-  const full = rows.value.slice(1).find((row) => row.day_to_day !== null)
-  return full ?? rows.value.find((row) => row.day_to_day !== null) ?? null
-})
-
-const grid = computed(() =>
-  withDayToDay.value
-    ? 'grid grid-cols-[minmax(0,1fr)_6rem_6.5rem_12px] gap-x-2'
-    : 'grid grid-cols-[minmax(0,1fr)_7rem_12px] gap-x-2',
-)
-
-const tone = (value: number) => (value < 0 ? 'text-destructive' : 'text-success')
-
-function ariaLabel(row: (typeof rows.value)[number]): string {
-  const fixed = `só o fixo ${formatCurrency(row.balance)}`
-  if (!withDayToDay.value) return `Abrir ${row.label}: no fim do mês, ${fixed}`
-  const daily = row.balance_with_day_to_day === null ? 'sem orçamento' : formatCurrency(row.balance_with_day_to_day)
-  return `Abrir ${row.label}: no fim do mês, ${fixed}, com o dia a dia ${daily}`
+function openBudget(month: string) {
+  router.push({ name: ROUTES.FINANCE_BUDGET, query: { month } })
 }
 </script>
 
@@ -92,10 +75,9 @@ function ariaLabel(row: (typeof rows.value)[number]): string {
   <div v-else-if="rows.length" class="bg-card rounded-lg p-4">
     <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">Próximos meses</p>
 
-    <div :class="grid" class="-mx-2 px-2 pb-1 text-[11px] text-muted-foreground" aria-hidden="true">
+    <div class="grid grid-cols-[minmax(0,1fr)_8rem_12px] gap-x-2 -mx-2 px-2 pb-1 text-[11px] text-muted-foreground" aria-hidden="true">
       <span>No fim de</span>
-      <span class="text-right">{{ withDayToDay ? 'Só o fixo' : 'Saldo' }}</span>
-      <span v-if="withDayToDay" class="text-right">Com o dia a dia</span>
+      <span class="text-right">Nas contas</span>
       <span />
     </div>
 
@@ -103,24 +85,18 @@ function ariaLabel(row: (typeof rows.value)[number]): string {
       <li v-for="row in rows" :key="row.month">
         <button
           type="button"
-          :class="grid"
-          class="w-full min-h-[44px] lg:min-h-9 items-center rounded-md px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :aria-label="ariaLabel(row)"
-          @click="emit('select', row.month)"
+          class="grid grid-cols-[minmax(0,1fr)_8rem_12px] gap-x-2 w-full min-h-[44px] lg:min-h-9 items-center rounded-md px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :aria-label="`Abrir o orçamento de ${row.label}: no fim do mês, ${formatCurrency(row.value)} nas contas`"
+          @click="openBudget(row.month)"
         >
           <span class="truncate text-[13px]">
             {{ row.name }}
             <span v-if="row.year" class="text-[11px] text-muted-foreground">{{ row.year }}</span>
           </span>
           <span
-            class="text-right text-[13px] tabular-nums whitespace-nowrap"
-            :class="withDayToDay ? (row.balance < 0 ? 'text-destructive' : 'text-muted-foreground') : ['font-semibold', tone(row.balance)]"
-          >{{ formatCurrency(row.balance) }}</span>
-          <span
-            v-if="withDayToDay"
-            class="text-right text-[13px] tabular-nums whitespace-nowrap"
-            :class="row.balance_with_day_to_day === null ? 'text-muted-foreground' : ['font-semibold', tone(row.balance_with_day_to_day)]"
-          >{{ row.balance_with_day_to_day === null ? '—' : formatCurrency(row.balance_with_day_to_day) }}</span>
+            class="text-right text-[13px] font-semibold tabular-nums whitespace-nowrap"
+            :class="row.value < 0 ? 'text-destructive' : 'text-success'"
+          >{{ formatCurrency(row.value) }}</span>
           <ChevronRight :size="12" class="text-muted-foreground" />
         </button>
       </li>
@@ -128,18 +104,17 @@ function ariaLabel(row: (typeof rows.value)[number]): string {
 
     <div class="mt-3 rounded-md bg-muted px-3 py-2 text-[12px] leading-snug text-muted-foreground">
       <p v-if="withDayToDay">
-        "Com o dia a dia" tira de cada mês o que o Orçamento ainda deixa gastar, sem repetir o que já está
-        agendado<template v-if="example && example.day_to_day !== null"> ({{ monthName(example.month) }}: {{ formatCurrency(example.day_to_day) }})</template>.
+        Conta tudo: contas fixas, faturas do cartão e o dia a dia do Orçamento. O que você guardar sai daqui.
       </p>
       <p v-else>
-        Só entra o que está agendado: o gasto do dia a dia não. Defina limites no Orçamento para ver quanto sobra de
-        verdade.
+        Só entra o que está agendado: o gasto do dia a dia não. Defina os limites no Orçamento para ver quanto sobra
+        de verdade.
       </p>
       <RouterLink
-        to="/finance/budget"
+        :to="{ name: ROUTES.FINANCE_BUDGET }"
         class="mt-1 inline-flex items-center gap-0.5 font-medium text-primary hover:opacity-80 transition-opacity"
       >
-        {{ withDayToDay ? 'Ajustar orçamento' : 'Definir orçamento' }}
+        {{ withDayToDay ? 'Ver orçamento' : 'Definir orçamento' }}
         <ChevronRight :size="12" />
       </RouterLink>
     </div>

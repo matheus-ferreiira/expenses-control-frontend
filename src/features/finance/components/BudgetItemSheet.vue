@@ -3,26 +3,26 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { Sheet, SheetContent } from '@ui/sheet'
 import { ArrowLeft, Loader2 } from 'lucide-vue-next'
 import { findIcon } from '@/lib/icons'
-import type { BudgetItem, TransactionCategory } from '@/types/finance'
+import { formatCurrency } from '@/utils/currency'
+import type { BudgetItemInput, TransactionCategory } from '@/types/finance'
 
 const props = defineProps<{
   open: boolean
-  baseAmount: number
   categories: TransactionCategory[]
-  editingItem?: BudgetItem | null
+  editingItem?: BudgetItemInput | null
   usedCategoryIds?: string[]
+  /** Contas fixas do mês em cada categoria: o limite não precisa cobrir */
+  fixedByCategory?: Record<string, number>
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  confirm: [item: { category_id: string; amount: number; percentage: number }]
+  confirm: [item: BudgetItemInput]
 }>()
 
 const selectedCategoryId = ref('')
 const amountInputRef = ref<HTMLInputElement | null>(null)
-const percentInputRef = ref<HTMLInputElement | null>(null)
 const amountRaw = ref('')
-const percentRaw = ref('')
 const submitting = ref(false)
 
 const availableCategories = computed(() =>
@@ -32,6 +32,8 @@ const availableCategories = computed(() =>
       (!props.usedCategoryIds?.includes(c.id) || c.id === selectedCategoryId.value),
   ),
 )
+
+const selectedFixed = computed(() => props.fixedByCategory?.[selectedCategoryId.value] ?? 0)
 
 const isFormValid = computed(() => {
   const amt = parseFloat(amountRaw.value.replace(',', '.'))
@@ -45,22 +47,16 @@ watch(
       if (props.editingItem) {
         selectedCategoryId.value = props.editingItem.category_id
         amountRaw.value = Number(props.editingItem.amount).toFixed(2).replace('.', ',')
-        percentRaw.value = Number(props.editingItem.percentage).toFixed(2).replace('.', ',')
         nextTick(() => {
           if (amountInputRef.value) {
-            amountInputRef.value.value = amountRaw.value
-          }
-          if (percentInputRef.value) {
-            percentInputRef.value.value = percentRaw.value
+            amountInputRef.value.value = formatAmount(String(Math.round(Number(props.editingItem!.amount) * 100)))
           }
         })
       } else {
         selectedCategoryId.value = ''
         amountRaw.value = ''
-        percentRaw.value = ''
         nextTick(() => {
           if (amountInputRef.value) amountInputRef.value.value = ''
-          if (percentInputRef.value) percentInputRef.value.value = ''
         })
       }
     }
@@ -80,33 +76,11 @@ function onAmountInput(e: Event) {
   const floatVal = digits ? parseInt(digits, 10) / 100 : 0
   amountRaw.value = digits ? floatVal.toFixed(2).replace('.', ',') : ''
   ;(e.target as HTMLInputElement).value = formatAmount(digits)
-  // Sync percentage
-  if (props.baseAmount > 0 && floatVal > 0) {
-    const pct = Math.round((floatVal / props.baseAmount) * 10000) / 100
-    percentRaw.value = pct.toFixed(2).replace('.', ',')
-    if (percentInputRef.value) percentInputRef.value.value = percentRaw.value
-  }
 }
 
 function onAmountFocus(e: Event) {
   const input = e.target as HTMLInputElement
   setTimeout(() => input.setSelectionRange(input.value.length, input.value.length), 0)
-}
-
-function onPercentInput(e: Event) {
-  const raw = (e.target as HTMLInputElement).value.replace(',', '.')
-  const pct = parseFloat(raw)
-  percentRaw.value = raw.replace('.', ',')
-  if (!isNaN(pct) && props.baseAmount > 0) {
-    const amount = Math.round((pct / 100) * props.baseAmount * 100) / 100
-    amountRaw.value = amount.toFixed(2).replace('.', ',')
-    if (amountInputRef.value) {
-      amountInputRef.value.value = amount.toLocaleString('pt-BR', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
-    }
-  }
 }
 
 function close() {
@@ -116,13 +90,7 @@ function close() {
 function submit() {
   if (!isFormValid.value || submitting.value) return
   const amount = parseFloat(amountRaw.value.replace(',', '.'))
-  const percentage =
-    percentRaw.value ? parseFloat(percentRaw.value.replace(',', '.')) : 0
-  emit('confirm', {
-    category_id: selectedCategoryId.value,
-    amount,
-    percentage,
-  })
+  emit('confirm', { category_id: selectedCategoryId.value, amount })
   close()
 }
 </script>
@@ -209,26 +177,11 @@ function submit() {
               @focus="onAmountFocus"
             />
           </div>
-        </div>
-
-        <!-- Percentual -->
-        <div>
-          <p class="text-[11px] font-medium uppercase tracking-widest text-muted-foreground mb-2">
-            Percentual do orçamento base (%)
-          </p>
-          <div class="flex items-center gap-2 h-10 px-3 rounded-lg bg-card focus-within: transition-colors">
-            <input
-              ref="percentInputRef"
-              type="text"
-              inputmode="decimal"
-              placeholder="0,00"
-              class="flex-1 bg-transparent text-[13px] text-foreground outline-none tabular-nums placeholder:text-muted-foreground"
-              @input="onPercentInput"
-            />
-            <span class="text-[12px] text-muted-foreground shrink-0">%</span>
-          </div>
-          <p v-if="baseAmount > 0" class="text-[11px] text-muted-foreground mt-1">
-            Base: R$ {{ baseAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+          <p class="text-[11px] text-muted-foreground mt-1 leading-snug">
+            Só o gasto do dia a dia.
+            <template v-if="selectedFixed > 0">
+              As contas fixas desta categoria no mês ({{ formatCurrency(selectedFixed) }}) já entram à parte.
+            </template>
           </p>
         </div>
 

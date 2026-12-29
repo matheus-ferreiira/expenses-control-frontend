@@ -167,6 +167,7 @@ export interface Transaction {
 
 export type BudgetItemStatus = 'on_track' | 'warning' | 'exceeded'
 
+/** Limite do dia a dia de uma categoria, como está gravado no orçamento */
 export interface BudgetItem {
   id: string
   category_id: string
@@ -174,65 +175,99 @@ export interface BudgetItem {
   category_color: string | null
   category_icon: string | null
   amount: number
-  percentage: number
-  spent: number
-  spent_percentage: number
-  remaining: number
-  status: BudgetItemStatus
 }
 
-export interface BudgetSummary {
-  base_amount: number
-  total_from_categories: number
-  total_from_goals: number
-  total_budgeted: number
-  total_budgeted_percentage: number
-  total_spent: number
-  /** Gasto do mês em categorias sem item no orçamento */
-  unbudgeted_spent?: number
-  /** Gasto do mês sem categoria (o orçamento não consegue acompanhar) */
-  uncategorized_spent?: number
-  free_amount: number
-  free_percentage: number
-  categories_percentage: number
-  goals_percentage: number
-}
-
-export interface BudgetGoalItem {
-  id: string
-  name: string
-  color: string | null
-  icon: string | null
-  amount: number
-  percentage: number
-  type: 'goal'
-}
-
+/** O orçamento gravado: só os limites do dia a dia. Os números do mês vêm do plano (BudgetPlan). */
 export interface Budget {
   id: string
   month: number
   year: number
-  base_amount: number
   is_template: boolean
-  summary: BudgetSummary
   items: BudgetItem[]
-  goals_items: BudgetGoalItem[]
   created_at: string
   updated_at: string
+}
+
+export interface BudgetItemInput {
+  category_id: string
+  amount: number
 }
 
 export interface CreateBudgetDTO {
   month: number
   year: number
-  base_amount: number
   is_template?: boolean
-  items?: Array<{ category_id: string; amount: number; percentage?: number }>
+  items?: BudgetItemInput[]
 }
 
 export interface UpdateBudgetDTO {
-  base_amount?: number
   is_template?: boolean
-  items?: Array<{ category_id: string; amount: number; percentage?: number }>
+  items?: BudgetItemInput[]
+}
+
+interface BudgetPlanCategory {
+  category_id: string | null
+  category_name: string | null
+  category_color: string | null
+  category_icon: string | null
+}
+
+/** Uma entrada ou conta fixa do mês */
+export interface BudgetPlanRow extends BudgetPlanCategory {
+  id: string
+  description: string
+  /** AAAA-MM-DD */
+  date: string
+  amount: number
+  status: TransactionStatus
+}
+
+export interface BudgetPlanFixedRow extends BudgetPlanRow {
+  kind: 'recurring' | 'installment'
+  via: 'card' | 'account'
+  /** Nome do cartão ou da conta */
+  source: string | null
+}
+
+/** Limite do dia a dia com o que a categoria já usou (só gastos avulsos; contas fixas ficam fora) */
+export interface BudgetPlanLimit extends BudgetPlanCategory {
+  category_id: string
+  amount: number
+  spent: number
+  /** Avulsos ainda a pagar dentro da categoria */
+  scheduled: number
+  remaining: number
+  /** (gasto + a pagar) / limite, em % */
+  percentage: number
+  status: BudgetItemStatus
+}
+
+/**
+ * Orçamento do mês como um plano só (GET /finance/budgets/plan): entra − contas fixas − dia a dia = sobra.
+ * Compra no cartão conta no mês da compra; a fatura é só o pagamento.
+ */
+export interface BudgetPlan {
+  /** AAAA-MM */
+  month: string
+  budget_id: string | null
+  income: { total: number; confirmed: number; pending: number; items: BudgetPlanRow[] }
+  fixed: { total: number; confirmed: number; pending: number; items: BudgetPlanFixedRow[] }
+  /** planned: o que o dia a dia tira da sobra (cada limite, ou o gasto da categoria quando passou dele) */
+  day_to_day: { limits: number; planned: number; spent: number; scheduled: number; items: BudgetPlanLimit[] }
+  /** Gasto avulso em categoria sem limite e sem categoria */
+  outside: {
+    total: number
+    confirmed: number
+    pending: number
+    uncategorized: number
+    categories: Array<BudgetPlanCategory & { total: number }>
+  }
+  /** Tudo o que sai no mês (total) e o que já saiu (done) */
+  spending: { total: number; done: number }
+  leftover: number
+  /** O que já foi para caixinhas e metas no mês */
+  saved: { confirmed: number; pending: number }
+  goals: { total: number; items: Array<{ id: string; name: string; color: string | null; icon: string; amount: number }> }
 }
 
 // ── Finance Goals ──────────────────────────────────────────────────────────

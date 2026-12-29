@@ -6,6 +6,7 @@ import type {
   CategoryBreakdownItem,
   BankAccount,
   Budget,
+  BudgetPlan,
   CardOverview,
   CardStatementDetail,
   BalanceProjection,
@@ -214,6 +215,12 @@ export const financeApi = {
     getPrevious: (month: number, year: number) =>
       client
         .get<ApiResponse<Budget | null>>(API_ENDPOINTS.FINANCE.BUDGET_PREVIOUS, { params: { month, year } })
+        .then(unwrap),
+
+    /** O mês como um plano só: entra − contas fixas − dia a dia = sobra (existe também sem orçamento) */
+    plan: (month: number, year: number) =>
+      client
+        .get<ApiResponse<BudgetPlan>>(API_ENDPOINTS.FINANCE.BUDGET_PLAN, { params: { month, year } })
         .then(unwrap),
 
     create: (data: CreateBudgetDTO) =>

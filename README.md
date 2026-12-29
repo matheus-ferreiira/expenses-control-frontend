@@ -99,7 +99,7 @@ Detalhes e padrões: [`CLAUDE.md`](CLAUDE.md) e [`docs/frontend-conventions.md`]
 | | `/finance/cards` | Cartões, faturas e limite |
 | | `/finance/connections` | Bancos conectados (Pluggy/MeuPluggy): saldos e transações lidos do banco, ligação de cada conta a uma conta do app |
 | | `/finance/connections/review` | A lançar: o que o banco mostra e ainda não está no app, com sugestão; entra só com aprovação |
-| | `/finance/budget` | Orçamento do mês |
+| | `/finance/budget` | Orçamento do mês: entra − contas fixas − dia a dia = sobra (`?month=AAAA-MM`) |
 | | `/finance/goals` | Metas financeiras |
 | | `/finance/categories` | Categorias |
 | | `/finance/reports`, `/finance/reports/yearly` | Relatório mensal e anual |

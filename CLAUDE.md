@@ -139,9 +139,14 @@ Conceitos usados nas telas:
   `card_cycle` da API, mês de vencimento) e não tem ✓. Dentro da fatura (`CardStatementSheet`, `in-statement`) isso some.
 - **Cartões:** fatura a pagar, fatura aberta e limite livre vêm de `GET /finance/cards/{id}/overview`.
 - **Saldo no fim do mês:** `GET /finance/balance/historical` (saldo + previstos − faturas que vencem até lá).
-- **Próximos meses** (`UpcomingMonthsCard`, só no mês atual): `GET /finance/balance/projection`. "Só o fixo" é o saldo
-  no fim de cada mês (o mesmo do card Saldo); "Com o dia a dia" também tira a sobra do Orçamento por categoria depois do
-  que já está agendado. Os números vêm prontos; tocar num mês muda o mês da Visão Geral.
+- **Orçamento** (`BudgetPage`, `GET /finance/budgets/plan`, `store.budgetPlan`): o mês como um plano só, entra − contas
+  fixas − dia a dia = sobra. Entra = receitas do mês; contas fixas = séries e parcelas do mês (conta ou cartão), vindas do
+  agendado; o orçamento gravado guarda só os limites do dia a dia, que não cobrem as fixas. Sem valor base. Compra no
+  cartão conta no mês da compra. `/finance/budget?month=AAAA-MM` abre um mês. A Visão Geral lê o mesmo plano para o
+  aviso de limite passado (não usa `monthly_limit`).
+- **Próximos meses** (`UpcomingMonthsCard`, só no mês atual): `GET /finance/balance/projection`. Um número por mês,
+  "Nas contas" no fim dele, com tudo (agendado, faturas e o dia a dia do Orçamento; sem orçamento, só o agendado). Os
+  números vêm prontos; tocar num mês abre o Orçamento daquele mês.
 - **Bancos conectados:** cópia do que o banco informa via Pluggy/MeuPluggy (`services/api/bankConnections.ts`,
   `types/bankConnections.ts`). Cada conta do banco é ligada a uma conta/cartão do app; o que falta aparece em
   **A lançar** com sugestão e só entra no app quando o usuário aprova (card "Do banco" na Visão Geral). O widget

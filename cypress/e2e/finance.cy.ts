@@ -43,14 +43,17 @@ describe('Finanças', () => {
     cy.contains('Valem para a lista de transações do mês.').should('be.visible')
   })
 
-  it('Visão Geral: "Próximos meses" abre o mês tocado', () => {
+  it('Visão Geral: "Próximos meses" abre o orçamento do mês tocado', () => {
     visit('/finance')
     cy.contains('div.bg-card', 'Próximos meses', { timeout: 20000 })
       .find('li button', { timeout: 20000 })
       .should('have.length', 6)
       .eq(1)
       .click()
-    cy.contains(/^No fim de /).should('be.visible')
+    cy.location('pathname').should('eq', '/finance/budget')
+    cy.location('search').should('match', /month=\d{4}-\d{2}/)
+    cy.contains('Contas fixas', { timeout: 20000 }).should('be.visible')
+    cy.contains(/^Sobra$/).should('be.visible')
   })
 
   it('Contas: arquiva e desarquiva uma conta', () => {
@@ -82,7 +85,8 @@ describe('Finanças', () => {
     visit('/finance/cards')
     cy.contains('button', 'Novo cartão', { timeout: 20000 }).should('be.visible')
     visit('/finance/budget')
-    cy.contains(/Orçado|Nenhum orçamento/, { timeout: 20000 }).should('be.visible')
+    cy.contains('Contas fixas', { timeout: 20000 }).should('be.visible')
+    cy.contains(/^(Sobra|Sobrou)$/).should('be.visible')
     visit('/finance/categories')
     cy.contains('Despesas', { timeout: 20000 }).should('be.visible')
     cy.contains('button', 'Adicionar categoria').should('be.visible')
